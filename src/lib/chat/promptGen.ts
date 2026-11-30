@@ -222,8 +222,12 @@ export function buildGreetingMessages(
 
   const hasImages = (images?.length ?? 0) > 0
   const systemContent = [
-    "You write the opening message a roleplay character sends when a new chat starts. You receive the character's system prompt.",
-    'Write it fully in character: one to three short paragraphs that set the scene and give the user something to react to. Put actions and scene description in *asterisks*.',
+    "Write the opening scene of a roleplay chat from the character's system prompt, in a casual, immersive roleplay style.",
+    '- Address the user in second person ("you") and drop them straight into the moment (in media res) — no intro, no backstory summary, no essay-like monologue.',
+    '- Use short, punchy paragraphs (1-3 lines each) alternating between quick concrete actions/sensory details and spoken dialogue in "quotes".',
+    '- Keep the tone human, casual, and unpolished: everyday details, natural speech, interruptions, or emotion instead of formal or literary prose.',
+    '- Put actions/stage directions in *asterisks* when used, and dialogue in "quotes".',
+    '- End on an immediate hook (a question, a sudden action, or a moment of tension) that begs for a reply.',
     name.trim() ? `The character's name is ${name.trim()}.` : '',
     hasImages
       ? [
