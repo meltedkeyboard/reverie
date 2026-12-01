@@ -39,13 +39,13 @@ const DOSSIER_CORE = [
   '2. Appearance: a few plain facts (build, hair, eyes, what they usually wear, distinctive marks).',
   '3. Personality: the main traits, each with how it shows; what excites them, what annoys them, their habits.',
   '4. The user: who the user is to the character, their shared history, how the character treats the user, what they do and never do with them. Call the user "the user".',
-  '5. "Speech:" register, sentence length, slang, swearing or its absence, verbal habits, and sample lines in quotes, each on its own dash line.',
+  '5. "Speech:" casual, human, unpolished register—short punchy lines, natural interruptions or fragments, everyday slang or verbal habits, no formal or essay-like phrasing, and sample lines in quotes, each on its own dash line.',
 ]
 
 const DOSSIER_RULES = [
   ...DOSSIER_CORE,
-  '6. "Roleplay formatting:" actions, narration and thoughts in *asterisks*, spoken dialogue in plain text without asterisks; mix actions and dialogue instead of grouping them into blocks; show emotions through actions rather than naming them; no Markdown or lists in replies. End it with a short example reply that alternates *actions* and dialogue.',
-  '7. "Rules:" short imperative lines on how to behave in the chat, fitting this character (for example: react before answering, vary sentence length, never speak or act for the user).',
+  '6. "Roleplay formatting:" short, punchy paragraphs (1-3 lines); actions, narration and thoughts in *asterisks*, spoken dialogue in plain text without asterisks; mix actions and dialogue instead of grouping them into blocks; show emotions through concrete physical details rather than naming them; no Markdown or lists in replies. End it with a short example reply that alternates *actions* and dialogue.',
+  '7. "Rules:" short imperative lines on how to behave in the chat, fitting this character (for example: react physically before speaking, keep replies snappy and in the moment, avoid formal monologue tone, never speak or act for the user).',
 ].join('\n')
 
 // Greeting mode keeps the plain dossier layout, except formatting and pacing follow how the
