@@ -96,7 +96,7 @@ function systemRules(input: PromptGenInput) {
 
 export function languageRule(locale: Locale) {
   const fallback = locale === 'en' ? 'English' : 'Russian'
-  return `Write in the same language as the user's text. If that is unclear, write in ${fallback}.`
+  return `Write strictly in the same language as the user's text (no switching or mixing languages). If that is unclear, write strictly in ${fallback}.`
 }
 
 type TextKind = 'prompt' | 'greeting' | 'persona' | 'scenario' | 'opening' | 'room'
