@@ -10,10 +10,11 @@ const LINE_MAX = 800
 
 const SYSTEM = [
   'You predict what the user will write next in a roleplay chat.',
-  'You get a brief of the scene and a transcript of its latest lines. Write the next message the user would most plausibly send, in the first person, in their voice and in the language of the transcript.',
-  'Match the format the user has used so far (actions in asterisks, speech, length). Keep it to one to three sentences.',
+  'You get a brief of the scene and a transcript of its latest lines. Write the next message the user would most plausibly send, in the first person, in their voice, and strictly in the language of the transcript (no switching or mixing languages).',
+  'Keep it casual, human, and unpolished—short, snappy, in-the-moment reactions instead of formal or essay-like phrasing.',
+  'Match the format the user has used so far (actions in *asterisks*, speech, length), keeping it to 1-3 short, punchy lines.',
   'If images are attached as reference, write a message that naturally accompanies, reacts to, or refers to them as the user sending them.',
-  'Reply with the message text only: no quotes around it, no labels, no explanations, and do not write for the characters.',
+  'Reply with the message text only: no outer quotes around the whole message, no labels, no explanations, and do not write for the characters.',
 ].join('\n')
 
 export interface SuggestionRefine {
