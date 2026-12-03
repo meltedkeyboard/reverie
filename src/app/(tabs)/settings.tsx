@@ -174,6 +174,8 @@ export default function SettingsScreen() {
   const importing = backupImport.importing
   const backingUp = exporting || importing
   const [wiping, setWiping] = useState(false)
+  const [crashTest, setCrashTest] = useState(false)
+  if (crashTest) throw new Error('Test database open error')
   const [exportTree, setExportTree] = useState<BackupTree | null>(null)
   const [thanked, setThanked] = useState(false)
   const awayToStar = useRef(false)
@@ -395,6 +397,7 @@ export default function SettingsScreen() {
 
         <NativeSection id="wipe" title={t('settings.dangerZone')} footer={t('settings.dangerNote')}>
           <NativeActionRow label={t('settings.wipeAll')} destructive busy={wiping} onPress={onWipe} />
+          {__DEV__ ? <NativeActionRow label="Test startup error" symbol="exclamationmark.triangle" onPress={() => setCrashTest(true)} /> : null}
         </NativeSection>
       </NativeForm>
     )
@@ -435,6 +438,13 @@ export default function SettingsScreen() {
             'wipe',
             <ListSection header={t('settings.dangerZone')} footer={t('settings.dangerNote')}>
               <ButtonCell danger label={t('settings.wipeAll')} onPress={onWipe} loading={wiping} />
+              {__DEV__ ? (
+                <ButtonCell
+                  label="Test startup error"
+                  icon={{ symbol: 'exclamationmark.triangle', fallback: 'warning-outline' }}
+                  onPress={() => setCrashTest(true)}
+                />
+              ) : null}
             </ListSection>
           )}
         </ScrollView>
