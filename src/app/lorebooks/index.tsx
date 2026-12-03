@@ -70,7 +70,7 @@ export default function LorebooksScreen() {
             { label: t('lore.delete'), systemImage: 'trash', destructive: true, onSelect: () => confirmDelete(book) },
           ]
           return (
-            <ListCard onOpen={() => router.push(`/lorebook/${book.id}`)} onDelete={() => confirmDelete(book)} menu={menu}>
+            <ListCard onOpen={() => router.push(`/lorebook/${book.id}`)} onDelete={() => confirmDelete(book)} menu={menu} longPressDrag={false}>
               <View style={styles.row}>
                 <View style={styles.icon}>
                   <Icon name="book-outline" size={22} color={colors.accent} />

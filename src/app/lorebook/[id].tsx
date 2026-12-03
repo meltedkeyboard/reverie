@@ -17,6 +17,7 @@ import {
   NativeTextRow,
   nativeForm,
 } from '@/components/lists/NativeForm'
+import { ArchivedMark } from '@/components/visuals/ArchivedMark'
 import { Avatar } from '@/components/visuals/Avatar'
 import { Icon } from '@/components/visuals/Icon'
 import { listCharacters } from '@/db/characters'
@@ -42,7 +43,7 @@ import { type Colors, HEADER_ROW_HEIGHT, useColors, useStyles } from '@/theme'
 type Entry = LoreEntryFields & { key: number }
 
 // A character with their photo, or a room with its cast, whose faces stand for it as elsewhere.
-type Owner = { id: number; name: string; avatar?: string | null; cast?: { name: string; avatar: string | null }[] }
+type Owner = { id: number; name: string; avatar?: string | null; archived?: boolean; cast?: { name: string; avatar: string | null }[] }
 
 const AVATAR = 30
 // The rooms tab's symbol, which stands for the word before a room's name.
@@ -74,7 +75,7 @@ export default function LorebookEditorScreen() {
 
   useEffect(() => {
     ;(async () => {
-      setCharacters((await listCharacters(db, 'all')).map((c) => ({ id: c.id, name: c.name, avatar: c.avatar })))
+      setCharacters((await listCharacters(db, 'all')).map((c) => ({ id: c.id, name: c.name, avatar: c.avatar, archived: Boolean(c.archivedAt) })))
       setRooms((await listRooms(db)).map((r) => ({ id: r.id, name: r.name, cast: r.cast })))
       if (!isNew) {
         const found = await getLorebook(db, Number(id))
@@ -221,7 +222,10 @@ export default function LorebookEditorScreen() {
           <ui.Toggle key={`c${c.id}`} isOn={links.characterIds.includes(c.id)} onIsOnChange={(v) => toggleLink('characterIds', c.id, v)}>
             <ui.HStack spacing={12}>
               <ui.RNHostView matchContents>{ownerPhoto(c)}</ui.RNHostView>
-              <ui.Text>{c.name}</ui.Text>
+              <ui.HStack spacing={6}>
+                <ui.Text>{c.name}</ui.Text>
+                {c.archived ? <ui.Image systemName="archivebox" size={13} color={colors.textFaint} /> : null}
+              </ui.HStack>
             </ui.HStack>
           </ui.Toggle>
         ))}
@@ -323,6 +327,7 @@ export default function LorebookEditorScreen() {
                 key={`c${c.id}`}
                 label={c.name}
                 leading={ownerPhoto(c)}
+                labelIcon={c.archived ? <ArchivedMark /> : undefined}
                 value={links.characterIds.includes(c.id)}
                 onValueChange={(v) => toggleLink('characterIds', c.id, v)}
               />

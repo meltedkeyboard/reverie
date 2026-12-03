@@ -65,11 +65,34 @@ export type SwipeAction = {
 // solid fill turned into a grey haze in the dark scheme. The glass is a sibling of the
 // content rather than inside it: clipped, its rim and the swell of a touch would be cut
 // off at the corners.
-export function ListCard({ onOpen, onDelete, menu, menuTitle, style, vertical, solid, longPressDrag = true, editing, trailing, leading, swipe, children }: Props) {
+export function ListCard(props: Props) {
+  if (props.longPressDrag === false) return <ListCardInner {...props} />
+  return <DraggableListCard {...props} />
+}
+
+function DraggableListCard(props: Props) {
+  const drag = useReorderableDrag()
+  return <ListCardInner {...props} drag={drag} />
+}
+
+function ListCardInner({
+  onOpen,
+  onDelete,
+  menu,
+  menuTitle,
+  style,
+  vertical,
+  solid,
+  drag,
+  editing,
+  trailing,
+  leading,
+  swipe,
+  children,
+}: Props & { drag?: () => void }) {
   const colors = useColors()
   const styles = useStyles(createStyles)
   const { t } = useTranslation()
-  const drag = useReorderableDrag()
   const openSheet = () => showSheet(menuTitle, menu)
   // In a vertical card the ellipsis floats over the picture, on a dark disc to stay readable.
   const iconColor = vertical ? ON_ACCENT : colors.textFaint
@@ -89,7 +112,7 @@ export function ListCard({ onOpen, onDelete, menu, menuTitle, style, vertical, s
   )
   const cardStyle = [styles.card, vertical && styles.vertical, style]
 
-  const onLongPress = longPressDrag ? drag : undefined
+  const onLongPress = drag
   const active = editing?.active ?? false
   // The tick shows at once on this card alone; the list takes it in after (see toggleChecked
   // of the characters list), and its answer wins.
