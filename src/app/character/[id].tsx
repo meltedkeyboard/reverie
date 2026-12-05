@@ -487,7 +487,7 @@ export default function CharacterEditorScreen() {
   const headerAvatar = editing
     ? undefined
     : {
-        node: <Avatar name={name} file={avatar} uri={photoUri} size={AVATAR_SIZE} viewable={false} />,
+        node: <Avatar name={name} file={avatar} uri={avatar ? undefined : photoUri} size={AVATAR_SIZE} />,
         size: AVATAR_SIZE,
         centerX: sideLeft + (screenWidth - sideLeft - sideRight) / 2,
         centerY: avatarCenterY,
