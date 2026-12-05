@@ -69,6 +69,24 @@ export function profileTint(average: Rgb): Rgb {
   return rgb(h, Math.min(1, s * 1.6 + 0.15), Math.min(0.62, Math.max(0.38, l)))
 }
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+export function profileCardColor(glow: Rgb, scheme: Scheme): string {
+  const [h, s] = hsl(glow)
+  const targetS = clamp(s * 0.5, 0.1, 0.35)
+
+  if (scheme === 'dark') {
+    // Тёмная подложка с лёгким оттенком персонажа + полупрозрачность
+    const [r, g, b] = rgb(h, targetS, 0.16).map((c) => clamp(Math.round(c), 0, 255))
+    return `rgba(${r}, ${g}, ${b}, 0.72)`
+  }
+
+  // Светлая подложка: почти белая/тёплая, но с оттенком персонажа
+  const [r, g, b] = rgb(h, targetS, 0.94).map((c) => clamp(Math.round(c), 0, 255))
+  return `rgba(${r}, ${g}, ${b}, 0.78)`
+}
 // Analogous shades of the profile's glow tint for a room's cast members in the profile list,
 // keeping them within the gradient's family while making each member distinct and readable.
 const CAST_HUE_OFFSETS = [0, 0.06, -0.06, 0.12, -0.12, 0.18, -0.18, 0.24]

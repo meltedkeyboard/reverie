@@ -1,4 +1,3 @@
-import { LinearGradient } from 'expo-linear-gradient'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
@@ -30,18 +29,18 @@ type Props = {
 // A character to look at rather than to edit, as a Telegram profile: under the avatar
 // what the character is, and how it answers, in the grouped look of the editor. The name stays in the header, from where it
 // moves onto the photo when the avatar spreads. Empty parts are left out.
-export function CharacterProfile({ greeting, systemPrompt, notes, params, background, exportItems, gallery, linkColor }: Props & { linkColor?: string }) {
+export function CharacterProfile({ greeting, systemPrompt, notes, params, background, exportItems, gallery, linkColor, cardColor }: Props & { linkColor?: string; cardColor?: string }) {
   const { t } = useTranslation()
 
   return (
     <View>
-      <ProfileText header={t('editor.systemPromptLabel')} text={systemPrompt} lines={6} ink={linkColor} />
-      <ProfileText header={t('editor.greetingLabel')} text={greeting} lines={4} ink={linkColor} />
-      <ProfileText header={t('editor.notesLabel')} text={notes} lines={4} ink={linkColor} />
+      <ProfileText header={t('editor.systemPromptLabel')} text={systemPrompt} lines={6} ink={linkColor} cardColor={cardColor} />
+      <ProfileText header={t('editor.greetingLabel')} text={greeting} lines={4} ink={linkColor} cardColor={cardColor} />
+      <ProfileText header={t('editor.notesLabel')} text={notes} lines={4} ink={linkColor} cardColor={cardColor} />
       {gallery}
-      <ProfileParams header={t('editor.genParamsSection')} params={params} />
-      <ProfileBackground background={background} />
-      {exportItems ? <ProfileActions header={t('card.export')} items={exportItems} color={linkColor} /> : null}
+      <ProfileParams header={t('editor.genParamsSection')} params={params} cardColor={cardColor} />
+      <ProfileBackground background={background} cardColor={cardColor} />
+      {exportItems ? <ProfileActions header={t('card.export')} items={exportItems} color={linkColor} cardColor={cardColor} /> : null}
     </View>
   )
 }
@@ -53,13 +52,13 @@ export function CharacterProfile({ greeting, systemPrompt, notes, params, backgr
 // holds, so the photo, the glow and the header keep following the scroll view as they did.
 // `style` takes the list out to the edges of the screen, since it keeps its own margins, and
 // `linkColor`, the color of the glow, tints "more" and "show less".
-export function NativeProfileList({ style, linkColor, ...profile }: Props & { style?: StyleProp<ViewStyle>; linkColor?: string }) {
+export function NativeProfileList({ style, linkColor, cardColor, ...profile }: Props & { style?: StyleProp<ViewStyle>; linkColor?: string; cardColor?: string }) {
   const { t } = useTranslation()
   return (
     <View>
-      <ProfileText header={t('editor.systemPromptLabel')} text={profile.systemPrompt} lines={6} system ink={linkColor} />
-      <ProfileText header={t('editor.greetingLabel')} text={profile.greeting} lines={4} system ink={linkColor} />
-      <ProfileText header={t('editor.notesLabel')} text={profile.notes} lines={4} system ink={linkColor} />
+      <ProfileText header={t('editor.systemPromptLabel')} text={profile.systemPrompt} lines={6} system ink={linkColor} cardColor={cardColor} />
+      <ProfileText header={t('editor.greetingLabel')} text={profile.greeting} lines={4} system ink={linkColor} cardColor={cardColor} />
+      <ProfileText header={t('editor.notesLabel')} text={profile.notes} lines={4} system ink={linkColor} cardColor={cardColor} />
       {profile.gallery}
       <SystemProfileRest
         paramsHeader={t('editor.genParamsSection')}
@@ -173,24 +172,24 @@ function SystemProfileSections({
 // A long text under its header, cut to a few lines; nothing for an empty one. `system` draws
 // it as the sections of the system's list beside it are: the header in sentence case, the
 // text at the size of a row's; `ink` is the color of "more" and "show less".
-export function ProfileText({ header, text, lines, system = false, ink }: { header: string; text: string; lines: number; system?: boolean; ink?: string }) {
+export function ProfileText({ header, text, lines, system = false, ink, cardColor }: { header: string; text: string; lines: number; system?: boolean; ink?: string; cardColor?: string }) {
   const styles = useStyles(createStyles)
   if (!text.trim()) return null
   return (
-    <ListSection header={header} plainHeader={system}>
+    <ListSection header={header} plainHeader={system} cardColor={cardColor}>
       <View style={[styles.textCell, system && styles.systemTextCell]}>
-        <ClampedText text={text} lines={lines} large={system} ink={ink} />
+        <ClampedText text={text} lines={lines} large={system} ink={ink} cardColor={cardColor} />
       </View>
     </ListSection>
   )
 }
 
 // Settings as they read, already put in words by the screen.
-export function ProfileParams({ header, params }: { header?: string; params: { label: string; value: string }[] }) {
+export function ProfileParams({ header, params, cardColor }: { header?: string; params: { label: string; value: string }[]; cardColor?: string }) {
   const styles = useStyles(createStyles)
   if (!params.length) return null
   return (
-    <ListSection header={header}>
+    <ListSection header={header} cardColor={cardColor}>
       {params.map((param) => (
         <View key={param.label} style={styles.param}>
           <Text style={styles.paramLabel}>{param.label}</Text>
@@ -202,12 +201,12 @@ export function ProfileParams({ header, params }: { header?: string; params: { l
 }
 
 // The picture behind the chats, small, as it looks behind them.
-export function ProfileBackground({ background }: { background: Props['background'] }) {
+export function ProfileBackground({ background, cardColor }: { background: Props['background']; cardColor?: string }) {
   const styles = useStyles(createStyles)
   const { t } = useTranslation()
   if (!background) return null
   return (
-    <ListSection header={t('background.title')}>
+    <ListSection header={t('background.title')} cardColor={cardColor}>
       <View style={styles.backgroundCell}>
         <View style={styles.backgroundThumb}>
           <ChatBackground uri={background.uri} crop={background.crop} effect={background.effect} intensity={background.intensity} />
@@ -219,9 +218,9 @@ export function ProfileBackground({ background }: { background: Props['backgroun
 
 // Each way out is a row of its own rather than a menu: the system menu jumps behind the
 // scroll as it closes on iOS 26 and 27.
-export function ProfileActions({ header, items, color }: { header: string; items: MenuItem[]; color?: string }) {
+export function ProfileActions({ header, items, color, cardColor }: { header: string; items: MenuItem[]; color?: string; cardColor?: string }) {
   return (
-    <ListSection header={header}>
+    <ListSection header={header} cardColor={cardColor}>
       {items.map((item) => (
         <ButtonCell
           key={item.label}
@@ -260,7 +259,7 @@ const LARGE_LINE_HEIGHT = 22
 // copies laid out out of sight, cut and whole, tell the heights and whether it is cut.
 // The whole text opens and closes on a tap, not only the link; a long press brings the
 // system menu with Copy.
-function ClampedText({ text, lines, large = false, ink }: { text: string; lines: number; large?: boolean; ink?: string }) {
+function ClampedText({ text, lines, large = false, ink, cardColor }: { text: string; lines: number; large?: boolean; ink?: string; cardColor?: string }) {
   const styles = useStyles(createStyles)
   const colors = useColors()
   const { t } = useTranslation()
@@ -295,7 +294,7 @@ function ClampedText({ text, lines, large = false, ink }: { text: string; lines:
 
   const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants', pointerEvents: 'none' } as const
   // The text now sits in a group, so "more" and its fade take the group's fill.
-  const bg = colors.surface
+  const bg = cardColor ?? colors.surface
   return (
     <View>
       <Text style={[textStyle, styles.measure]} onLayout={(e) => setWhole(e.nativeEvent.layout.height)} {...hidden}>
@@ -326,7 +325,6 @@ function ClampedText({ text, lines, large = false, ink }: { text: string; lines:
         ) : null}
         {long ? (
           <Animated.View style={[styles.more, { top: cut - line, height: line }, collapsed]} pointerEvents={open ? 'none' : 'box-none'}>
-            <LinearGradient colors={[`${bg}00`, bg]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.moreFade} />
             <Pressable onPress={() => setOpen(true)} hitSlop={8} style={[styles.moreButton, { backgroundColor: bg }]}>
               <Text style={linkStyle}>{t('profile.showMore')}</Text>
             </Pressable>
@@ -351,10 +349,9 @@ const createStyles = (colors: Colors) =>
     // Out of the flow and unseen, only to measure the text cut and whole.
     measure: { position: 'absolute', left: 0, right: 0, opacity: 0 },
     clip: { overflow: 'hidden' },
-    // "more" over the end of the last line shown, the text fading out before it.
+    // "more" over the end of the last line shown.
     more: { position: 'absolute', right: 0, flexDirection: 'row' },
-    moreFade: { width: 48 },
-    moreButton: { justifyContent: 'center', paddingLeft: 2 },
+    moreButton: { justifyContent: 'center', paddingLeft: 4 },
     less: { justifyContent: 'flex-end', alignItems: 'flex-start' },
     link: { color: colors.accent, fontSize: 16, lineHeight: LINE_HEIGHT },
     // A label and its value, as a row of Settings > General > About.

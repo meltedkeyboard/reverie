@@ -39,7 +39,7 @@ function rowsOf(children: ReactNode): ReactNode[] {
 // system's own: in sentence case at the size of a row's text, semibold, in the system's
 // secondary label, which is see-through and takes on what is behind it (measured off a
 // screenshot of the two side by side).
-export function ListSection({ header, footer, plainHeader = false, children }: { header?: string; footer?: ReactNode; plainHeader?: boolean; children: ReactNode }) {
+export function ListSection({ header, footer, plainHeader = false, cardColor, children }: { header?: string; footer?: ReactNode; plainHeader?: boolean; cardColor?: string; children: ReactNode }) {
   const styles = useStyles(createStyles)
   const { scheme } = useTheme()
   const rows = rowsOf(children)
@@ -49,7 +49,7 @@ export function ListSection({ header, footer, plainHeader = false, children }: {
         <Text style={[styles.header, plainHeader && [styles.plainHeader, { color: SECONDARY_LABEL[scheme] }]]}>{header}</Text>
       ) : null}
       {rows.length > 0 ? (
-        <View style={styles.group}>
+        <View style={[styles.group, cardColor ? { backgroundColor: cardColor } : undefined]}>
           {rows.map((row, i) => (
             <View key={i}>
               {i > 0 ? <View style={styles.separator} /> : null}

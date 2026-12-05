@@ -14,7 +14,7 @@ import { ButtonCell, InputCell, ListFooter, ListSection, SegmentCell, SliderCell
 import { BackgroundSection, BackgroundThumbCell, ChipRowCell, SourceCell } from '@/components/lists/PictureCells'
 import { NativeActionRow, NativeForm, NativeHostedRow, NativeSection, NativeSegmentRow, NativeSliderRow, NativeTextRow, nativeForm } from '@/components/lists/NativeForm'
 import { ExpandingAvatar, usePhotoNameSpot, useSpreadPush } from '@/components/cast/ExpandingAvatar'
-import { glowTop, hexRgb, ProfileGlow, profileTint } from '@/components/cast/ProfileGlow'
+import { glowTop, hexRgb, profileCardColor, ProfileGlow, profileTint } from '@/components/cast/ProfileGlow'
 import { BarButton, DrawnFormScreenHeader, useAvatarHandOff } from '@/components/chrome/FormScreenHeader'
 import { useHeaderHeight, useScreenPadding } from '@/components/chrome/GlassHeader'
 import {
@@ -460,6 +460,7 @@ export default function CharacterEditorScreen() {
   const average = editing ? null : hasPhoto ? photoColor : hexRgb(avatarTint(name))
   const glowColor = average ? profileTint(average) : null
   const linkColor = glowColor ? `#${glowColor.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('')}` : undefined
+  const cardColor = glowColor ? profileCardColor(glowColor, scheme) : undefined
   // The character's own name heads the screen once it has one.
   const title = name.trim() || (isNew ? t('editor.newCharacterTitle') : t('editor.characterTitle'))
 
@@ -893,6 +894,7 @@ export default function CharacterEditorScreen() {
                 gallery={isNew ? null : <ProfileGallery characterId={Number(id)} system={nativeProfile} color={linkColor} onDragging={setGalleryDrag} />}
                 // The system's list keeps margins of its own, so it is taken out to the edges.
                 style={{ marginLeft: -sideLeft, marginRight: -sideRight }}
+                cardColor={cardColor}
                 linkColor={linkColor}
               />
             )}
@@ -941,8 +943,8 @@ const AVATAR_SIZE = 96
 const GLOW_BELOW = 120
 
 // The profile's details, in the system's list or in the grouped look of the editor.
-function ShownProfile({ style, linkColor, ...profile }: React.ComponentProps<typeof NativeProfileList>) {
-  return nativeProfile ? <NativeProfileList {...profile} style={style} linkColor={linkColor} /> : <CharacterProfile {...profile} linkColor={linkColor} />
+function ShownProfile({ style, linkColor, cardColor, ...profile }: React.ComponentProps<typeof NativeProfileList>) {
+  return nativeProfile ? <NativeProfileList {...profile} style={style} linkColor={linkColor} cardColor={cardColor} /> : <CharacterProfile {...profile} linkColor={linkColor} cardColor={cardColor} />
 }
 
 // Android only: carries the gesture that stands in for the overscroll pull of iOS. Elsewhere
