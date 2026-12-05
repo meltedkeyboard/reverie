@@ -1,8 +1,9 @@
 import { Stack, useRouter } from 'expo-router'
 import { useState } from 'react'
 import { StyleSheet, View, useWindowDimensions } from 'react-native'
-import Animated, { interpolate, useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
+import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { scheduleOnRN } from 'react-native-worklets'
 
 import { useTranslation } from '@/i18n'
 import { isAndroid, isDesktop } from '@/lib/core/platform'
@@ -129,7 +130,7 @@ export function DrawnFormScreenHeader({
         >
           <BarButton symbol="chevron.backward" fallback="chevron-back" onPress={() => router.back()} accessibilityLabel={t('common.back')} />
           {overPhoto && scrollY ? (
-            <View style={styles.titleSlot} pointerEvents="none">
+            <View style={styles.titleSlot} pointerEvents="box-none">
               <MovingTitle title={title} progress={overPhoto} scrollY={scrollY} spot={nameSpot} avatar={avatar} />
             </View>
           ) : (
@@ -293,10 +294,19 @@ function MovingTitle({
   })
   const white = useAnimatedStyle(() => ({ opacity: interpolate(progress.value, [0.2, 0.9], [0, 1], 'clamp') }))
 
+  const [inHeader, setInHeader] = useState(false)
+  useAnimatedReaction(
+    () => hasAvatar && ready && avatarInHeader(progress.value, scrollY.value),
+    (shown, was) => {
+      if (shown !== was) scheduleOnRN(setInHeader, shown)
+    }
+  )
+
   return (
     <>
       <Animated.View
         style={move}
+        pointerEvents="none"
         onLayout={(e) => {
           const { x, y, height } = e.nativeEvent.layout
           setFrom((was) => (was && was.x === x && was.y === y && was.height === height ? was : { x, y, height }))
@@ -315,6 +325,7 @@ function MovingTitle({
       </Animated.View>
       {avatar ? (
         <Animated.View
+          pointerEvents={inHeader ? 'box-none' : 'none'}
           style={[
             {
               position: 'absolute',
