@@ -640,7 +640,7 @@ export default function CharacterEditorScreen() {
       <NativeSection title={t('editor.greetingLabel')} footer={t('editor.greetingHint')}>
         <NativeHostedRow>{greetingText}</NativeHostedRow>
         {/* Written from the system prompt, so there must be one first. */}
-        <NativeActionRow label={t('editor.generateGreeting')} onPress={openGreetingGen} disabled={!systemPrompt.trim()} />
+        <NativeActionRow label={greeting.trim() ? t('editor.improveWithAi') : t('editor.generateGreeting')} onPress={openGreetingGen} disabled={!systemPrompt.trim()} />
         {beforeGreeting !== null ? <NativeActionRow label={t('editor.undoGenerated')} onPress={undoGreeting} /> : null}
       </NativeSection>
 
@@ -795,7 +795,7 @@ export default function CharacterEditorScreen() {
                   {greetingText}
                   {/* Written from the system prompt, so there must be one first. */}
                   <ButtonCell
-                    label={t('editor.generateGreeting')}
+                    label={greeting.trim() ? t('editor.improveWithAi') : t('editor.generateGreeting')}
                     onPress={openGreetingGen}
                     disabled={!systemPrompt.trim()}
                   />

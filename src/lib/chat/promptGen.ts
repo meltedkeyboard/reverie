@@ -208,6 +208,9 @@ export function buildPromptMessages(input: PromptGenInput, revision?: { draft: s
   ]
 }
 
+const IMPROVE_GREETING_DEFAULT =
+  'polish the opening, sharpen the hook and naturalize the dialogue while keeping the scene and tone'
+
 // `wishes` is what the user asked the greeting to be; empty leaves it to the model. A
 // revision resends only the latest draft, as for the prompt.
 export function buildGreetingMessages(
@@ -216,9 +219,13 @@ export function buildGreetingMessages(
   locale: Locale,
   wishes = '',
   revision?: { draft: string; note: string },
-  images?: MessageImage[]
+  images?: MessageImage[],
+  current?: string
 ): ChatTurn[] {
   if (revision) return buildEditMessages('greeting', revision.draft, revision.note, images)
+  if (current?.trim()) {
+    return buildEditMessages('greeting', current, wishes.trim() || IMPROVE_GREETING_DEFAULT, images)
+  }
 
   const hasImages = (images?.length ?? 0) > 0
   const systemContent = [

@@ -28,9 +28,12 @@ const TWEAK_KEYS = ['greetingGen.tweakShorter', 'greetingGen.tweakVivid', 'greet
 // as the user describes it, presets filling in the description.
 export function GreetingGen({ name, characterId, systemPrompt, currentGreeting, onApply }: Props) {
   const { t, locale } = useTranslation()
+  const hasCurrent = currentGreeting.trim().length > 0
+  const [improve, setImprove] = useGenInput('improve', hasCurrent)
   const [free, setFree] = useGenInput('free', true)
   const [wishes, setWishes] = useGenInput('wishes', '')
   const [images, setImages] = useGenInput<MessageImage[]>('images', [])
+  const improving = hasCurrent && improve
 
   // A preset is added to what is typed, so several can be put together.
   const addPreset = (key: string) => {
@@ -49,14 +52,22 @@ export function GreetingGen({ name, characterId, systemPrompt, currentGreeting, 
   const compose = (thinkingCell: React.ReactNode) => (
     <>
       <GenSection
-        footer={[...(free ? [{ text: t('greetingGen.freeHint') }] : []), { text: t('gen.thinkingHint') }]}
+        footer={[...(!improving && free ? [{ text: t('greetingGen.freeHint') }] : []), { text: t('gen.thinkingHint') }]}
       >
-        <GenSwitch label={t('greetingGen.free')} value={free} onValueChange={setFree} />
+        {hasCurrent ? <GenSwitch label={t('greetingGen.improveCurrent')} value={improve} onValueChange={setImprove} /> : null}
+        {improving ? null : <GenSwitch label={t('greetingGen.free')} value={free} onValueChange={setFree} />}
         {thinkingCell}
       </GenSection>
-      {free ? null : (
-        <GenSection header={t('greetingGen.wishesLabel')} footer={t('greetingGen.wishesHint')}>
-          <GenArea value={wishes} onChangeText={setWishes} placeholder={t('greetingGen.wishesPlaceholder')} />
+      {!improving && free ? null : (
+        <GenSection
+          header={improving ? t('greetingGen.changesLabel') : t('greetingGen.wishesLabel')}
+          footer={improving ? t('greetingGen.improveHint') : t('greetingGen.wishesHint')}
+        >
+          <GenArea
+            value={wishes}
+            onChangeText={setWishes}
+            placeholder={improving ? t('greetingGen.changesPlaceholder') : t('greetingGen.wishesPlaceholder')}
+          />
           <PresetChips items={PRESET_KEYS.map((key) => ({ key, label: t(key) }))} onPick={addPreset} />
         </GenSection>
       )}
@@ -76,10 +87,18 @@ export function GreetingGen({ name, characterId, systemPrompt, currentGreeting, 
       resultLabel={t('editor.greetingLabel')}
       current={currentGreeting}
       compose={compose}
-      canGenerate={free || wishes.trim().length > 0 || images.length > 0}
-      generateLabel={t('promptGen.generate')}
+      canGenerate={improving || free || wishes.trim().length > 0 || images.length > 0}
+      generateLabel={improving ? t('promptGen.improve') : t('promptGen.generate')}
       build={(revision) =>
-        buildGreetingMessages(systemPrompt, name, locale, free ? '' : wishes, revision, images)
+        buildGreetingMessages(
+          systemPrompt,
+          name,
+          locale,
+          improving || !free ? wishes : '',
+          revision,
+          images,
+          improving ? currentGreeting : undefined
+        )
       }
       tweaks={TWEAK_KEYS}
       onApply={onApply}
