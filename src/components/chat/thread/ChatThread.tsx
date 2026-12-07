@@ -349,6 +349,7 @@ export function ChatThread({
 
   return (
     <FlashList
+      key={chatKey}
       ref={listRef}
       data={items}
       extraData={extraData}
