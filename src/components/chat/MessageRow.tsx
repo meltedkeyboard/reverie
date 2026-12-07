@@ -328,14 +328,20 @@ function RefineNote({ text, live, locked, canRegenerate, rich, onAction }: Refin
   const { scheme } = useTheme()
   const colors = useColors()
   const styles = useStyles(createStyles)
+  const chatText = useChatText()
   const { t } = useTranslation()
+
+  const textStyle = useMemo(
+    () => [styles.refineText, { fontSize: chatText.scaled(13), lineHeight: chatText.scaled(17) }],
+    [styles.refineText, chatText.scaled]
+  )
 
   const body = (
     <View style={styles.refine}>
       {live ? (
-        <ShimmerText text={text} style={styles.refineText} from={colors.textFaint} to={colors.text} wrap />
+        <ShimmerText text={text} style={textStyle} from={colors.textFaint} to={colors.text} wrap />
       ) : (
-        <Text style={styles.refineText}>{text}</Text>
+        <Text style={textStyle}>{text}</Text>
       )}
     </View>
   )
