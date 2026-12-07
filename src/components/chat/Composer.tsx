@@ -249,7 +249,8 @@ export function Composer({
     setText(suggestion)
     inserted.current = true
     onSuggestionTaken?.()
-    inputRef.current?.focus()
+    // Remount so iOS multiline TextInput measures the inserted text fresh instead of clipping.
+    setInputKey((key) => key + 1)
   }
 
   const dismissSuggestion = () => {
