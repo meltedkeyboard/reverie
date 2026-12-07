@@ -12,6 +12,7 @@ type Job = () => void
 
 // While the list scrolls, a row every this many frames, to leave the scroll its frames.
 const MOVING_EVERY = 4
+const HYDRATION_ENABLED = false
 
 const queue: Job[] = []
 const holds = new Set<string>()
@@ -51,9 +52,9 @@ export type Hydration = 'off' | 'wait' | 'go'
 // Whether the row of `key` has been upgraded. A recycled cell showing another message goes
 // back to plain until its turn comes again.
 export function useHydrated(key: string, mode: Hydration): boolean {
-  const [rich, setRich] = useRecyclingState(mode === 'off', [key])
+  const [rich, setRich] = useRecyclingState(!HYDRATION_ENABLED || mode === 'off', [key])
   useEffect(() => {
-    if (rich || mode !== 'go') return
+    if (!HYDRATION_ENABLED || rich || mode !== 'go') return
     const job = () => setRich(true)
     queue.push(job)
     pump()
@@ -62,5 +63,5 @@ export function useHydrated(key: string, mode: Hydration): boolean {
       if (at !== -1) queue.splice(at, 1)
     }
   }, [rich, mode, setRich])
-  return rich || mode === 'off'
+  return !HYDRATION_ENABLED || rich || mode === 'off'
 }
