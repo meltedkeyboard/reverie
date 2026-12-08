@@ -383,7 +383,7 @@
   "editor.maxTokens": "Max tokens",
   "editor.topP": "Top-P",
   "editor.thinkingSection": "Thinking mode",
-  "editor.thinkingHint": "“Same as server” follows LM Studio's setting. “On” and “Off” override it for this character if the model can switch thinking",
+  "editor.thinkingHint": "“On” and “Off” override LM Studio's setting for this character if the model can switch thinking",
   "editor.replyLengthSection": "Reply length",
   "editor.reasoningBudget": "Thinking budget",
   "editor.reasoningBudgetHint": "Tokens the model may spend thinking, on top of max tokens for the reply. Not used with thinking off",

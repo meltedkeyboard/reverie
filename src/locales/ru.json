@@ -382,7 +382,7 @@
   "editor.maxTokens": "Max tokens",
   "editor.topP": "Top-P",
   "editor.thinkingSection": "Режим размышления",
-  "editor.thinkingHint": "«Как на сервере» повторяет настройку LM Studio. «Включено» и «Выключено» переопределяют её для персонажа, если модель умеет переключать размышления",
+  "editor.thinkingHint": "«Включено» и «Выключено» переопределяют настройку в LM Studio для персонажа, если модель умеет переключать размышления",
   "editor.replyLengthSection": "Длина ответа",
   "editor.reasoningBudget": "Бюджет размышлений",
   "editor.reasoningBudgetHint": "Сколько токенов модель может потратить на размышления сверх «Max tokens» для ответа. При выключенных размышлениях не используется",
