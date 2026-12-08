@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, type ReactNode } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
+import Animated, { interpolate, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 
 import { useSheetTones } from '@/components/overlays/BottomSheet'
 import { DialogHost } from '@/components/overlays/DialogHost'
@@ -27,7 +28,9 @@ import { NotificationsProvider } from '@/hooks/features/useNotifications'
 import { useLayoutMode } from '@/hooks/util/useLayoutMode'
 import { useScreenOrientation } from '@/hooks/util/useScreenOrientation'
 import { useScreenPathname } from '@/hooks/util/useScreenPathname'
+import { ViewerDepthContext } from '@/lib/images/viewer'
 import { useStoredValue } from '@/hooks/util/useStoredFlag'
+import { displayCornerRadius } from '../../modules/reverie-screen'
 import { attachDetent, finishAttachSession } from '@/lib/chat/attachSession'
 import { finishGalleryPick } from '@/lib/images/galleryPick'
 import { finishSmbBrowserSession } from '@/lib/transfer/smbBrowserSession'
@@ -122,6 +125,19 @@ function AppShell() {
   const wide = useLayoutMode() === 'wide'
   const pathname = useScreenPathname()
   const sidebar = wide && !WITHOUT_SIDEBAR.includes(pathname)
+  const screenRadius = useMemo(() => displayCornerRadius() || 20, [])
+  const viewerDepth = useSharedValue(0)
+  const shellDepthStyle = useAnimatedStyle(() => {
+    if (isWeb) return {}
+    const d = viewerDepth.value
+    if (d <= 0) return { transform: [{ scale: 1 }], borderRadius: 0 }
+    return {
+      transform: [{ scale: interpolate(d, [0, 1], [1, 0.92]) }],
+      borderRadius: interpolate(d, [0, 1], [0, screenRadius]),
+      borderCurve: 'continuous' as const,
+      overflow: 'hidden',
+    }
+  })
   const navigationTheme: Theme = useMemo(
     () => ({
       ...(scheme === 'light' ? DefaultTheme : DarkTheme),
@@ -138,11 +154,12 @@ function AppShell() {
   )
 
   return (
-    <>
-      <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
-      <ThemeProvider value={navigationTheme}>
-        {isElectron ? <TitleBar sidebar={sidebar} pathname={pathname} /> : null}
-        <View style={styles.shell}>
+    <ViewerDepthContext.Provider value={viewerDepth}>
+      <View style={styles.stage}>
+        <StatusBar style={scheme === 'light' ? 'dark' : 'light'} />
+        <ThemeProvider value={navigationTheme}>
+          {isElectron ? <TitleBar sidebar={sidebar} pathname={pathname} /> : null}
+          <Animated.View style={[styles.shell, shellDepthStyle]}>
           {sidebar ? <Sidebar /> : null}
           <View style={styles.main}>
             {/* Tabs only where there is a pointer to drive them; the desktop app has them in its title bar. */}
@@ -329,19 +346,21 @@ function AppShell() {
               />
             </Stack>
           </View>
-        </View>
+        </Animated.View>
         <DialogHost />
         <ToastHost />
         <ThoughtSheetHost />
         <SmbBrowserSheetHost />
         <TopProgressHost />
       </ThemeProvider>
-    </>
+      </View>
+    </ViewerDepthContext.Provider>
   )
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: darkColors.bg },
+  stage: { flex: 1, backgroundColor: '#000' },
   shell: { flex: 1, flexDirection: 'row' },
   main: { flex: 1 },
 })

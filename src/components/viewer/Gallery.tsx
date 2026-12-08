@@ -18,7 +18,7 @@ import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets'
 
 import { Picture } from '@/components/visuals/Picture'
 import { isWeb } from '@/lib/core/platform'
-import type { ViewerImage, ViewerOrigin, ViewerOriginal } from '@/lib/images/viewer'
+import { useViewerDepth, type ViewerImage, type ViewerOrigin, type ViewerOriginal } from '@/lib/images/viewer'
 import { FILL, useColors } from '@/theme'
 
 import { clamp, glide, project, resist, rubberband, spring, unresist, unrubberband } from './motion'
@@ -1021,6 +1021,26 @@ export function Gallery({
     pageKeys.current.keys.set(image, key)
     return key
   }
+
+  const viewerDepth = useViewerDepth()
+
+  useAnimatedReaction(
+    () => {
+      const pulled = 1 - Math.min(1, Math.abs(pullY.value + kickY.value) / (height * 0.4))
+      const own = zoomPage.value === page.value
+      const shrunk = own && scale.value < 1 ? interpolate(scale.value, [PINCH_CLOSE, 1], [0.35, 1], 'clamp') : 1
+      return progress.value * shade.value * pulled * shrunk
+    },
+    (v) => {
+      if (viewerDepth) viewerDepth.value = v
+    }
+  )
+
+  useEffect(() => {
+    return () => {
+      if (viewerDepth) viewerDepth.value = 0
+    }
+  }, [viewerDepth])
 
   // The backdrop, in the theme's background, clears as the picture is pulled away or pinched
   // small, which shows the screen underneath, and goes with the picture when it closes.

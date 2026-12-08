@@ -1,4 +1,6 @@
+import { createContext, useContext } from 'react'
 import type { ImageRef } from 'expo-image'
+import type { SharedValue } from 'react-native-reanimated'
 import type { SQLiteDatabase } from 'expo-sqlite'
 
 import { getAvatarOriginal } from '@/db/characters'
@@ -108,6 +110,12 @@ export function setLifted(source: string | null) {
 
 export function liftedSource() {
   return lifted
+}
+
+export const ViewerDepthContext = createContext<SharedValue<number> | null>(null)
+
+export function useViewerDepth() {
+  return useContext(ViewerDepthContext)
 }
 
 export function subscribeLifted(listener: () => void) {
