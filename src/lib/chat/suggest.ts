@@ -8,13 +8,25 @@ import { attachmentUri } from '@/lib/images/attachments'
 
 const LINE_MAX = 800
 
-const SYSTEM = [
-  'You predict what the user will write next in a roleplay chat.',
-  'You get a brief of the scene and a transcript of its latest lines. Write the next message the user would most plausibly send, in the first person, in their voice, and strictly in the language of the transcript (no switching or mixing languages).',
+const STYLE_RULES = [
+  'Write in the first person, in the user\'s voice, and strictly in the language of the transcript (no switching or mixing languages).',
   'Keep it casual, human, and unpolished—short, snappy, in-the-moment reactions instead of formal or essay-like phrasing.',
   'Match the format the user has used so far (actions in *asterisks*, speech, length), keeping it to 1-3 short, punchy lines.',
   'If images are attached as reference, write a message that naturally accompanies, reacts to, or refers to them as the user sending them.',
   'Reply with the message text only: no outer quotes around the whole message, no labels, no explanations, and do not write for the characters.',
+]
+
+const SYSTEM = [
+  'You predict what the user will write next in a roleplay chat.',
+  'You get a brief of the scene and a transcript of its latest lines. Write the next message the user would most plausibly send.',
+  ...STYLE_RULES,
+].join('\n')
+
+const REFINE_SYSTEM = [
+  'You rewrite or expand a suggested user reply in a roleplay chat based on the user\'s input.',
+  'The user\'s input can be an editing instruction (e.g. change tone, add an action), a rough draft/raw message to format and expand into the scene\'s style, or a mix of both.',
+  'The user\'s input is mandatory and overrides the previous suggestion: if they wrote a draft or specific phrase/action, make it the core of the reply and shape it to fit the style; if they gave instructions, apply every single requested change. Do not cling to the previous suggestion\'s idea or phrasing when it conflicts with the user\'s input.',
+  ...STYLE_RULES,
 ].join('\n')
 
 export interface SuggestionRefine {
@@ -56,16 +68,19 @@ export async function suggestReply(
   const wish = refine?.wish.trim()
   const refineInstruction = wish || (pictures.length ? 'Incorporate and react to the attached photo(s) naturally in character.' : '')
   const refineBlock = refineInstruction
-    ? `\n\n---\n\nPreviously suggested reply:\n${refine?.original.trim() || '(none)'}\n\nInstruction to rewrite this reply:\n${refineInstruction}\n\nRewrite the reply according to the instruction${pictures.length ? ' and the attached photo(s)' : ''}.`
+    ? `\n\n---\n\nPrevious suggestion (discard or change anything that conflicts with the user's input below):\n${refine?.original.trim() || '(none)'}\n\nUser's input (rewrite instruction and/or rough draft to expand into the reply):\n${refineInstruction}`
     : ''
-  const promptText = `Scene brief:\n${scene.brief}\n\n---\n\nTranscript of the latest lines:\n${transcript}${steer}${imageNote}${refineBlock}\n\n---\n\nWrite the user's next message.`
+  const taskLine = refineInstruction
+    ? `Produce the user's message now, fully following the user's input (whether it is a rewrite instruction, a rough draft to format/expand, or both)${pictures.length ? ' and incorporating the attached photo(s)' : ''}.`
+    : `Write the user's next message.`
+  const promptText = `Scene brief:\n${scene.brief}\n\n---\n\nTranscript of the latest lines:\n${transcript}${steer}${imageNote}${refineBlock}\n\n---\n\n${taskLine}`
   const userContent: string | ContentPart[] = pictures.length
     ? [...pictures, { type: 'text' as const, text: promptText }]
     : promptText
 
   const req = {
     messages: [
-      { role: 'system' as const, content: SYSTEM },
+      { role: 'system' as const, content: refineInstruction ? REFINE_SYSTEM : SYSTEM },
       {
         role: 'user' as const,
         content: userContent,
