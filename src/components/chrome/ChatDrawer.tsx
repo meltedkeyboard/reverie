@@ -33,7 +33,7 @@ import { IconButton } from '../controls/IconButton'
 import { NativeMenu, type MenuItem } from '../overlays/NativeMenu'
 import { Avatar } from '../visuals/Avatar'
 import { Icon } from '../visuals/Icon'
-import { displayCornerRadius } from '../../../modules/reverie-splash'
+import { displayCornerRadius } from '../../../modules/reverie-screen'
 
 type Props = {
   // A character's chats, or a room's scenes.
