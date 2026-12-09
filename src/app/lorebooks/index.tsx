@@ -1,6 +1,7 @@
 import { Link, useRouter } from 'expo-router'
 import { useCallback, useState } from 'react'
-import { FlatList, StyleSheet, Text, View } from 'react-native'
+import { FlatList } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 
 import { Button } from '@/components/controls/Button'
 import { GlassButton } from '@/components/chrome/Glass'
@@ -16,6 +17,8 @@ import { useTranslation } from '@/i18n'
 import { countLabel } from '@/lib/core/format'
 import { confirmDeletion } from '@/lib/settings/confirmDelete'
 import { useColors, useStyles, type Colors } from '@/theme'
+import { NativeCardList, nativeCardList, type NativeCardRow } from '@/components/lists/NativeCardList'
+import { lorebookPreview } from '@/lib/chat/roleplay'
 
 // The lorebooks, opened from Settings: each with how many entries it has and who uses it.
 export default function LorebooksScreen() {
@@ -41,53 +44,82 @@ export default function LorebooksScreen() {
     })
   }
 
+  const native = !__DEV__ && !!nativeCardList && !!books?.length
+  const nativeRows: NativeCardRow[] = native
+    ? (books ?? []).map((book) => ({
+        key: String(book.id),
+        people: [{ name: book.name, avatar: null }],
+        title: book.name || t('lore.untitled'),
+        line: lorebookPreview(book, locale),
+        menu: [
+          { label: t('lore.edit'), systemImage: 'pencil', onSelect: () => router.push(`/lorebook/${book.id}`) },
+          { label: t('lore.delete'), systemImage: 'trash', destructive: true, onSelect: () => confirmDelete(book) },
+        ],
+        ids: [book.id],
+        drags: [],
+        onOpen: () => router.push(`/lorebook/${book.id}`),
+        onDelete: () => confirmDelete(book),
+      }))
+    : []
+
   return (
     <View style={styles.screen}>
-      <FlatList
-        data={books ?? []}
-        keyExtractor={(book) => String(book.id)}
-        scrollEnabled={Boolean(books?.length)}
-        contentContainerStyle={padding}
-        ItemSeparatorComponent={ListSeparator}
-        ListEmptyComponent={
-          books ? (
-            <EmptyState
-              title={t('lore.emptyTitle')}
-              text={t('lore.emptyText')}
-              action={
-                <Link href="/lorebook/new" asChild>
-                  <Link.AppleZoom>
-                    <Button variant="glass" label={t('lore.create')} style={emptyButtonStyle} />
-                  </Link.AppleZoom>
-                </Link>
-              }
-            />
-          ) : undefined
-        }
-        renderItem={({ item: book }) => {
-          const menu: MenuItem[] = [
-            { label: t('lore.edit'), systemImage: 'pencil', onSelect: () => router.push(`/lorebook/${book.id}`) },
-            { label: t('lore.delete'), systemImage: 'trash', destructive: true, onSelect: () => confirmDelete(book) },
-          ]
-          return (
-            <ListCard onOpen={() => router.push(`/lorebook/${book.id}`)} onDelete={() => confirmDelete(book)} menu={menu} longPressDrag={false}>
-              <View style={styles.row}>
-                <View style={styles.icon}>
-                  <Icon name="book-outline" size={22} color={colors.accent} />
+      {native ? (
+        <NativeCardList
+          rows={nativeRows}
+          editing={false}
+          checked={new Set()}
+          onCheck={(ids) => {}}
+          bottomInset={0}
+          topInset={16 + 48 + 8}
+        />
+      ) : (
+        <FlatList
+          data={books ?? []}
+          keyExtractor={(book) => String(book.id)}
+          scrollEnabled={Boolean(books?.length)}
+          contentContainerStyle={padding}
+          ItemSeparatorComponent={ListSeparator}
+          ListEmptyComponent={
+            books ? (
+              <EmptyState
+                title={t('lore.emptyTitle')}
+                text={t('lore.emptyText')}
+                action={
+                  <Link href="/lorebook/new" asChild>
+                    <Link.AppleZoom>
+                      <Button variant="glass" label={t('lore.create')} style={emptyButtonStyle} />
+                    </Link.AppleZoom>
+                  </Link>
+                }
+              />
+            ) : undefined
+          }
+          renderItem={({ item: book }) => {
+            const menu: MenuItem[] = [
+              { label: t('lore.edit'), systemImage: 'pencil', onSelect: () => router.push(`/lorebook/${book.id}`) },
+              { label: t('lore.delete'), systemImage: 'trash', destructive: true, onSelect: () => confirmDelete(book) },
+            ]
+            return (
+              <ListCard onOpen={() => router.push(`/lorebook/${book.id}`)} onDelete={() => confirmDelete(book)} menu={menu} longPressDrag={false}>
+                <View style={styles.row}>
+                  <View style={styles.icon}>
+                    <Icon name="book-outline" size={22} color={colors.accent} />
+                  </View>
+                  <View style={styles.info}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {book.name || t('lore.untitled')}
+                    </Text>
+                    <Text style={styles.meta} numberOfLines={2}>
+                      {[countLabel(book.entryCount, 'entry', locale), book.owners.length ? book.owners.join(', ') : t('lore.unused')].join(' · ')}
+                    </Text>
+                  </View>
                 </View>
-                <View style={styles.info}>
-                  <Text style={styles.name} numberOfLines={1}>
-                    {book.name || t('lore.untitled')}
-                  </Text>
-                  <Text style={styles.meta} numberOfLines={2}>
-                    {[countLabel(book.entryCount, 'entry', locale), book.owners.length ? book.owners.join(', ') : t('lore.unused')].join(' · ')}
-                  </Text>
-                </View>
-              </View>
-            </ListCard>
-          )
-        }}
-      />
+              </ListCard>
+            )
+          }}
+        />
+      )}
       <GlassHeader
         floating
         centerTitle
