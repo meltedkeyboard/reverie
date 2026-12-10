@@ -50,6 +50,7 @@ export default function LorebooksScreen() {
         key: String(book.id),
         people: [{ name: book.name, avatar: null }],
         title: book.name || t('lore.untitled'),
+        date: null,
         line: lorebookPreview(book, locale),
         menu: [
           { label: t('lore.edit'), systemImage: 'pencil', onSelect: () => router.push(`/lorebook/${book.id}`) },

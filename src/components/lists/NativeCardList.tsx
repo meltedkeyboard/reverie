@@ -153,7 +153,7 @@ export function useRowContent() {
           <Text modifiers={[m.font({ textStyle: 'body', weight: 'semibold' }), m.lineLimit(1)]}>{title}</Text>
           {mark ? <Image systemName={mark as never} size={12} color={colors.accent} /> : null}
           <Spacer />
-          {date !== null ? (
+          {typeof date === 'number' && Number.isFinite(date) ? (
             <Text modifiers={[m.font({ textStyle: 'subheadline' }), m.foregroundStyle(secondary), m.lineLimit(1)]}>{formatShortWhen(date, locale)}</Text>
           ) : null}
           {chevron ? <Image systemName="chevron.right" size={13} color={colors.textFaint} /> : null}
