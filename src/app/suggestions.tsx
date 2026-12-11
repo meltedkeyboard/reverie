@@ -11,15 +11,18 @@ import {
   isSuggestionImagesReferenceEnabled,
   loadSuggestionContextMode,
   loadSuggestionMessages,
+  loadSuggestionMode,
   loadSuggestionTokens,
   saveSuggestionContextMode,
   saveSuggestionMessages,
+  saveSuggestionMode,
   saveSuggestionTokens,
   setSuggestionsEnabled,
   setSuggestionImagesReferenceEnabled,
   SUGGESTION_MESSAGES,
   SUGGESTION_TOKENS,
   type SuggestionContextMode,
+  type SuggestionMode,
 } from '@/db/prefs/suggestions'
 import { useDatabase } from '@/db/provider'
 import { useStoredFlag } from '@/hooks/util/useStoredFlag'
@@ -38,15 +41,28 @@ export default function SuggestionsSettingsScreen() {
     true
   )
   const [suggestionTokens, setSuggestionTokens] = useState<number>(SUGGESTION_TOKENS.default)
+  const [suggestionMode, setSuggestionMode] = useState<SuggestionMode>('full')
   const [suggestionContextMode, setSuggestionContextMode] = useState<SuggestionContextMode>('limit')
   const [suggestionMessages, setSuggestionMessages] = useState<number>(SUGGESTION_MESSAGES.default)
   const [suggestionMessagesDraft, setSuggestionMessagesDraft] = useState<string>()
 
   useEffect(() => {
     loadSuggestionTokens(db).then(setSuggestionTokens)
+    loadSuggestionMode(db).then(setSuggestionMode)
     loadSuggestionContextMode(db).then(setSuggestionContextMode)
     loadSuggestionMessages(db).then(setSuggestionMessages)
   }, [db])
+
+  const suggestionModeOptions: { value: SuggestionMode; label: string }[] = [
+    { value: 'full', label: t('settings.suggestModeFull') },
+    { value: 'continue', label: t('settings.suggestModeContinue') },
+  ]
+
+  const pickSuggestionMode = (mode: SuggestionMode) => {
+    selectionAsync()
+    setSuggestionMode(mode)
+    saveSuggestionMode(db, mode)
+  }
 
   const modeOptions: { value: SuggestionContextMode; label: string }[] = [
     { value: 'limit', label: t('settings.suggestContextModeLimit') },
@@ -105,6 +121,13 @@ export default function SuggestionsSettingsScreen() {
                 </VStack>
               }
             >
+              <NativeSegmentRow
+                label={t('settings.suggestMode')}
+                options={suggestionModeOptions}
+                value={suggestionMode}
+                onChange={pickSuggestionMode}
+                disabled={!suggestions}
+              />
               <NativeSegmentRow
                 label={t('settings.suggestContextMode')}
                 options={modeOptions}
@@ -174,6 +197,13 @@ export default function SuggestionsSettingsScreen() {
               </>
             }
           >
+            <SegmentCell
+              label={t('settings.suggestMode')}
+              options={suggestionModeOptions}
+              value={suggestionMode}
+              onChange={pickSuggestionMode}
+              disabled={!suggestions}
+            />
             <SegmentCell
               label={t('settings.suggestContextMode')}
               options={modeOptions}

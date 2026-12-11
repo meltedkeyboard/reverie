@@ -22,6 +22,14 @@ const SYSTEM = [
   ...STYLE_RULES,
 ].join('\n')
 
+const CONTINUE_SYSTEM = [
+  'You continue or complete a partial message the user is currently writing in a roleplay chat.',
+  'You get a brief of the scene, a transcript of its latest lines, and the partial message the user has written so far.',
+  'Write ONLY the continuation that comes immediately after the user\'s partial text: finish their current sentence if it is incomplete, or add 1-2 natural follow-up sentences/actions.',
+  'Do NOT repeat or rewrite any part of the user\'s partial text.',
+  ...STYLE_RULES,
+].join('\n')
+
 const REFINE_SYSTEM = [
   'You rewrite or expand a suggested user reply in a roleplay chat based on the user\'s input.',
   'The user\'s input can be an editing instruction (e.g. change tone, add an action), a rough draft/raw message to format and expand into the scene\'s style, or a mix of both.',
@@ -48,7 +56,8 @@ export async function suggestReply(
   onText: (text: string) => void,
   direction?: string | null,
   refine?: SuggestionRefine | null,
-  images?: MessageImage[]
+  images?: MessageImage[],
+  draft?: string | null
 ) {
   const lines = contextMode === 'all' ? history : history.slice(-Math.max(1, messageCount))
   const transcript = lines
@@ -65,22 +74,30 @@ export async function suggestReply(
   const imageNote = pictures.length
     ? `\n\n---\n\nThe user has attached ${pictures.length === 1 ? 'this photo' : `${pictures.length} photos`} to their message as reference.`
     : ''
+  const partialDraft = draft?.trim()
+  const draftBlock = partialDraft
+    ? `\n\n---\n\nUser's partial message so far (do NOT repeat this, only write what comes immediately after):\n${partialDraft}`
+    : ''
   const wish = refine?.wish.trim()
   const refineInstruction = wish || (pictures.length ? 'Incorporate and react to the attached photo(s) naturally in character.' : '')
   const refineBlock = refineInstruction
     ? `\n\n---\n\nPrevious suggestion (discard or change anything that conflicts with the user's input below):\n${refine?.original.trim() || '(none)'}\n\nUser's input (rewrite instruction and/or rough draft to expand into the reply):\n${refineInstruction}`
     : ''
   const taskLine = refineInstruction
-    ? `Produce the user's message now, fully following the user's input (whether it is a rewrite instruction, a rough draft to format/expand, or both)${pictures.length ? ' and incorporating the attached photo(s)' : ''}.`
-    : `Write the user's next message.`
-  const promptText = `Scene brief:\n${scene.brief}\n\n---\n\nTranscript of the latest lines:\n${transcript}${steer}${imageNote}${refineBlock}\n\n---\n\n${taskLine}`
+    ? `Produce the ${partialDraft ? 'continuation' : "user's message"} now, fully following the user's input (whether it is a rewrite instruction, a rough draft to format/expand, or both)${pictures.length ? ' and incorporating the attached photo(s)' : ''}.`
+    : partialDraft
+      ? `Write ONLY the continuation that follows immediately after the user's partial message.`
+      : `Write the user's next message.`
+  const promptText = `Scene brief:\n${scene.brief}\n\n---\n\nTranscript of the latest lines:\n${transcript}${steer}${imageNote}${draftBlock}${refineBlock}\n\n---\n\n${taskLine}`
   const userContent: string | ContentPart[] = pictures.length
     ? [...pictures, { type: 'text' as const, text: promptText }]
     : promptText
 
+  const systemPrompt = refineInstruction ? REFINE_SYSTEM : partialDraft ? CONTINUE_SYSTEM : SYSTEM
+
   const req = {
     messages: [
-      { role: 'system' as const, content: refineInstruction ? REFINE_SYSTEM : SYSTEM },
+      { role: 'system' as const, content: systemPrompt },
       {
         role: 'user' as const,
         content: userContent,

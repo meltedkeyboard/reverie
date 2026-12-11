@@ -14,6 +14,12 @@ const suggestionTokens = defineNumber('reply_suggestion_tokens', SUGGESTION_TOKE
 export const loadSuggestionTokens = suggestionTokens.load
 export const saveSuggestionTokens = suggestionTokens.save
 
+export type SuggestionMode = 'full' | 'continue'
+
+const suggestionMode = defineChoice<SuggestionMode>('reply_suggestion_mode', ['full', 'continue'], 'full')
+export const loadSuggestionMode = suggestionMode.load
+export const saveSuggestionMode = suggestionMode.save
+
 export type SuggestionContextMode = 'limit' | 'all'
 
 export const SUGGESTION_MESSAGES = { min: 1, max: 200, default: 6 } as const

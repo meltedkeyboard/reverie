@@ -212,9 +212,17 @@ export function Composer({
     return () => Haptics.setComposerHasText(false)
   }, [text])
 
+  useEffect(() => {
+    onTextChange?.(text)
+  }, [text, onTextChange])
+
   const value = text.trim()
-  const suggesting = !editing && !value && !!suggestion
+  const suggesting = !editing && !!suggestion
   suggestingRef.current = suggesting
+  const suggestionJoiner =
+    text && suggestion && !/\s$/.test(text) && !/^(?:\s|[,.;:!?\u2026'"\u201d\u00bb)\]])/.test(suggestion)
+      ? ' '
+      : ''
 
   const [ghostHeight, setGhostHeight] = useState(0)
   const [inputH, setInputH] = useState(30)
@@ -246,7 +254,7 @@ export function Composer({
   const takeSuggestion = () => {
     if (!suggestion) return
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-    setText(suggestion)
+    setText(text ? `${text}${suggestionJoiner}${suggestion}` : suggestion)
     inserted.current = true
     onSuggestionTaken?.()
     // Remount so iOS multiline TextInput measures the inserted text fresh instead of clipping.
@@ -620,6 +628,7 @@ export function Composer({
                       onLayout={(e) => setGhostHeight(e.nativeEvent.layout.height)}
                       onTextLayout={(e) => Haptics.setSuggestionOverflowed(e.nativeEvent.lines.length > GHOST_MAX_LINES)}
                     >
+                      {text ? <Text style={{ color: 'transparent' }}>{`${text}${suggestionJoiner}`}</Text> : null}
                       {suggestion}
                     </Text>
                   </View>
@@ -666,7 +675,7 @@ export function Composer({
               importantForAccessibility="no-hide-descendants"
               onTextLayout={(e) => setWraps(e.nativeEvent.lines.length > 1)}
             >
-              {text || (suggesting ? suggestion : '')}
+              {text ? (suggesting ? `${text}${suggestionJoiner}${suggestion}` : text) : suggesting ? suggestion : ''}
             </Text>
           </>
         )}

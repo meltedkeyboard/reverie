@@ -229,12 +229,14 @@ export function RoomController({
     })
   }, [loaded, chatId, send, proceed, retry])
   const composerImagesRef = useRef<MessageImage[]>([])
+  const [composerText, setComposerText] = useState('')
   const [suggestion, clearSuggestion, dismissSuggestion, refineSuggestion] = useSuggestion(
     scene,
     messages,
     suggestEnabled && idle && !asideOpen && !editingRow,
     direction.suggestionText,
-    () => composerImagesRef.current
+    () => composerImagesRef.current,
+    composerText
   )
   const locked = !idle || editingRow !== null
   const byId = useMemo(() => new Map(members.map((m) => [m.characterId, m])), [members])

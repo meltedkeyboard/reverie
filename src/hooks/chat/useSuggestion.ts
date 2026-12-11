@@ -7,11 +7,15 @@ import {
   isSuggestionImagesReferenceEnabled,
   loadSuggestionContextMode,
   loadSuggestionMessages,
+  loadSuggestionMode,
   loadSuggestionTokens,
+  type SuggestionMode,
 } from '@/db/prefs/suggestions'
 import type { AsideScene } from '@/lib/chat/aside'
 import { suggestReply, type SuggestionRefine } from '@/lib/chat/suggest'
 import { isSuggestionOverflowed, setSuggestionOverflowed, suggestionFinishAsync } from '@/lib/ui/haptics'
+
+const CONTINUE_DEBOUNCE_MS = 5000
 
 // A guess at the user's next message, asked for once the characters have finished their
 // turn and streamed into the field as it is written. A failed request just leaves the
@@ -21,7 +25,8 @@ export function useSuggestion(
   messages: Message[],
   enabled: boolean,
   direction?: string | null,
-  getComposerImages?: () => MessageImage[]
+  getComposerImages?: () => MessageImage[],
+  draftText?: string
 ) {
   const db = useDatabase()
   const [suggestion, setSuggestion] = useState<string | null>(null)
@@ -40,6 +45,14 @@ export function useSuggestion(
   // Lasts until the screen is left: the hook lives and dies with the chat.
   const [dismissed, setDismissed] = useState(false)
 
+  const [mode, setMode] = useState<SuggestionMode>('full')
+  const [debouncedDraft, setDebouncedDraft] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!enabled) return
+    loadSuggestionMode(db).then(setMode)
+  }, [db, enabled])
+
   const prevDirection = useRef(direction)
   useEffect(() => {
     if (prevDirection.current !== direction) {
@@ -48,8 +61,36 @@ export function useSuggestion(
     }
   }, [direction])
 
+  useEffect(() => {
+    if (mode !== 'continue') {
+      setDebouncedDraft(null)
+      return
+    }
+    ctrlRef.current?.abort()
+    suggestionRef.current = null
+    setSuggestion(null)
+    setSuggestionOverflowed(false)
+    setDebouncedDraft(null)
+    setDismissed(false)
+    refineRef.current = null
+
+    if (!enabled || !draftText?.trim()) return
+    const timer = setTimeout(() => {
+      setDebouncedDraft(draftText)
+    }, CONTINUE_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [mode, enabled, draftText])
+
   const last = messages[messages.length - 1]
-  const source = enabled && !dismissed && last?.role === 'assistant' && last.content.trim() ? last : null
+  const hasAssistantSource = enabled && !dismissed && last?.role === 'assistant' && last.content.trim()
+  const source =
+    mode === 'continue'
+      ? enabled && !dismissed && !!debouncedDraft?.trim() && last
+        ? last
+        : null
+      : hasAssistantSource
+        ? last
+        : null
   const lastSourceId = useRef<number | null>(null)
 
   useEffect(() => {
@@ -94,7 +135,8 @@ export function useSuggestion(
           show,
           directionRef.current,
           currentRefine,
-          composerImages
+          composerImages,
+          mode === 'continue' ? debouncedDraft : undefined
         )
       })
       .then((finalText) => {
@@ -111,7 +153,7 @@ export function useSuggestion(
       ctrl.abort()
       setSuggestionOverflowed(false)
     }
-  }, [db, source?.id, source?.content, direction, refineCycle])
+  }, [db, source?.id, source?.content, direction, refineCycle, mode, debouncedDraft])
 
   // Taking a suggestion that is still streaming must stop it, or it would come back.
   const clear = useCallback(() => {
