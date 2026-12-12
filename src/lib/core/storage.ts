@@ -200,3 +200,17 @@ export async function keepCopy(db: SQLiteDatabase) {
   const path = `${plainPath(backups)}/${name}`
   await db.execAsync(`VACUUM INTO '${path.replace(/'/g, "''")}'`)
 }
+
+export async function readDatabaseBytes(): Promise<Uint8Array | null> {
+  const file = new File(databaseFolder(storageRoot), DATABASE_NAME)
+  if (!file.exists) return null
+  return file.bytes()
+}
+
+export function eraseDatabaseFiles() {
+  const dir = databaseFolder(storageRoot)
+  for (const suffix of ['', '-wal', '-shm', '-journal']) {
+    const file = new File(dir, `${DATABASE_NAME}${suffix}`)
+    if (file.exists) file.delete()
+  }
+}
