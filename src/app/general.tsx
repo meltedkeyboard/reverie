@@ -1,13 +1,17 @@
-import { CheckCell, ListSection, SegmentCell, SwitchCell } from '@/components/lists/GroupedList'
+import { useRouter } from 'expo-router'
+
+import { CheckCell, LinkCell, ListSection, SegmentCell, SwitchCell } from '@/components/lists/GroupedList'
 import { NativeSection, NativeSegmentRow } from '@/components/lists/NativeForm'
 import { SettingsSubpage } from '@/components/lists/SettingsSubpage'
 import { isConfirmDeleteEnabled, setConfirmDeleteEnabled } from '@/db/prefs/confirmDelete'
 import { isContinueByVisit, isContinueEnabled, setContinueByVisit, setContinueEnabled } from '@/db/prefs/continue'
 import { useStoredFlag } from '@/hooks/util/useStoredFlag'
 import { languagePickerAvailable, useTranslation, type LocalePreference } from '@/i18n'
+import { isIOS } from '@/lib/core/platform'
 import { selectionAsync } from '@/lib/ui/haptics'
 
 export default function GeneralSettingsScreen() {
+  const router = useRouter()
   const { t, preference: localePreference, setPreference: setLocalePreference } = useTranslation()
   const [continueButton, toggleContinueButton] = useStoredFlag(isContinueEnabled, setContinueEnabled, true)
   const [continueByVisit, setContinueByVisitValue] = useStoredFlag(isContinueByVisit, setContinueByVisit, true)
@@ -23,30 +27,38 @@ export default function GeneralSettingsScreen() {
     { value: 'message', label: t('settings.continueByMessage') },
   ]
 
+  const openLanguageSheet = () => {
+    selectionAsync()
+    router.push('/language-sheet')
+  }
+
   return (
     <SettingsSubpage
       title={t('settings.generalTitle')}
       native={({ ui, modifiers }) => {
-        const { Picker, Text: SwiftText, Toggle } = ui
+        const { Button, Picker, Text: SwiftText, Toggle } = ui
         const { pickerStyle, labelsHidden, tag } = modifiers
         return (
           <>
-            {languagePickerAvailable ? (
+            {languagePickerAvailable || isIOS ? (
               <NativeSection title={t('settings.language')}>
-                <Picker
-                  selection={localePreference}
-                  onSelectionChange={(next: LocalePreference) => {
-                    selectionAsync()
-                    setLocalePreference(next)
-                  }}
-                  modifiers={[pickerStyle('inline'), labelsHidden()]}
-                >
-                  {languageOptions.map((o) => (
-                    <SwiftText key={o.value} modifiers={[tag(o.value)]}>
-                      {o.label}
-                    </SwiftText>
-                  ))}
-                </Picker>
+                {languagePickerAvailable ? (
+                  <Picker
+                    selection={localePreference}
+                    onSelectionChange={(next: LocalePreference) => {
+                      selectionAsync()
+                      setLocalePreference(next)
+                    }}
+                    modifiers={[pickerStyle('inline'), labelsHidden()]}
+                  >
+                    {languageOptions.map((o) => (
+                      <SwiftText key={o.value} modifiers={[tag(o.value)]}>
+                        {o.label}
+                      </SwiftText>
+                    ))}
+                  </Picker>
+                ) : null}
+                {isIOS ? <Button label={t('settings.changeLanguage')} onPress={openLanguageSheet} /> : null}
               </NativeSection>
             ) : null}
 
@@ -72,11 +84,14 @@ export default function GeneralSettingsScreen() {
       }}
       fallback={
         <>
-          {languagePickerAvailable ? (
+          {languagePickerAvailable || isIOS ? (
             <ListSection header={t('settings.language')}>
-              {languageOptions.map((o) => (
-                <CheckCell key={o.value} label={o.label} checked={localePreference === o.value} onPress={() => setLocalePreference(o.value)} />
-              ))}
+              {languagePickerAvailable
+                ? languageOptions.map((o) => (
+                    <CheckCell key={o.value} label={o.label} checked={localePreference === o.value} onPress={() => setLocalePreference(o.value)} />
+                  ))
+                : null}
+              {isIOS ? <LinkCell label={t('settings.changeLanguage')} onPress={openLanguageSheet} /> : null}
             </ListSection>
           ) : null}
 

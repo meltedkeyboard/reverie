@@ -344,6 +344,17 @@ function AppShell() {
                   },
                 }}
               />
+              <Stack.Screen
+                name="language-sheet"
+                options={{
+                  presentation: 'formSheet',
+                  sheetAllowedDetents: [0.38],
+                  sheetExpandsWhenScrolledToEdge: false,
+                  sheetGrabberVisible: true,
+                  headerShown: false,
+                  contentStyle: { backgroundColor: sheetTones.sheet },
+                }}
+              />
             </Stack>
           </View>
         </Animated.View>
