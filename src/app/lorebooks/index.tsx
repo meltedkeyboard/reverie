@@ -72,7 +72,6 @@ export default function LorebooksScreen() {
           checked={new Set()}
           onCheck={(ids) => {}}
           bottomInset={0}
-          topInset={16 + 48 + 8}
         />
       ) : (
         <FlatList
