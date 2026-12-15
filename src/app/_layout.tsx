@@ -15,6 +15,7 @@ import { TabBar } from '@/components/chrome/TabBar'
 import { TitleBar } from '@/components/chrome/TitleBar'
 import { ToastHost } from '@/components/overlays/ToastHost'
 import { TopProgressHost } from '@/components/overlays/TopProgressHost'
+import { IslandWatermark } from '@/components/chrome/IslandWatermark'
 import { isConfirmDeleteEnabled } from '@/db/prefs/confirmDelete'
 import { loadGalleryLayout } from '@/db/prefs/galleryLook'
 import { loadListLook } from '@/db/prefs/listLook'
@@ -363,6 +364,7 @@ function AppShell() {
         <ThoughtSheetHost />
         <SmbBrowserSheetHost />
         <TopProgressHost />
+        <IslandWatermark />
       </ThemeProvider>
       </View>
     </ViewerDepthContext.Provider>
