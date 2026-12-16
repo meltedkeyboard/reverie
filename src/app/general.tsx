@@ -6,8 +6,7 @@ import { SettingsSubpage } from '@/components/lists/SettingsSubpage'
 import { isConfirmDeleteEnabled, setConfirmDeleteEnabled } from '@/db/prefs/confirmDelete'
 import { isContinueByVisit, isContinueEnabled, setContinueByVisit, setContinueEnabled } from '@/db/prefs/continue'
 import { useStoredFlag } from '@/hooks/util/useStoredFlag'
-import { languagePickerAvailable, useTranslation, type LocalePreference } from '@/i18n'
-import { isIOS } from '@/lib/core/platform'
+import { useTranslation, type LocalePreference } from '@/i18n'
 import { selectionAsync } from '@/lib/ui/haptics'
 
 export default function GeneralSettingsScreen() {
@@ -40,27 +39,25 @@ export default function GeneralSettingsScreen() {
         const { pickerStyle, labelsHidden, tag } = modifiers
         return (
           <>
-            {languagePickerAvailable || isIOS ? (
-              <NativeSection title={t('settings.language')}>
-                {languagePickerAvailable ? (
-                  <Picker
-                    selection={localePreference}
-                    onSelectionChange={(next: LocalePreference) => {
-                      selectionAsync()
-                      setLocalePreference(next)
-                    }}
-                    modifiers={[pickerStyle('inline'), labelsHidden()]}
-                  >
-                    {languageOptions.map((o) => (
-                      <SwiftText key={o.value} modifiers={[tag(o.value)]}>
-                        {o.label}
-                      </SwiftText>
-                    ))}
-                  </Picker>
-                ) : null}
-                {isIOS ? <Button label={t('settings.changeLanguage')} onPress={openLanguageSheet} /> : null}
-              </NativeSection>
-            ) : null}
+            <NativeSection title={t('settings.language')}>
+              {__DEV__ ? (
+                <Picker
+                  selection={localePreference}
+                  onSelectionChange={(next: LocalePreference) => {
+                    selectionAsync()
+                    setLocalePreference(next)
+                  }}
+                  modifiers={[pickerStyle('inline'), labelsHidden()]}
+                >
+                  {languageOptions.map((o) => (
+                    <SwiftText key={o.value} modifiers={[tag(o.value)]}>
+                      {o.label}
+                    </SwiftText>
+                  ))}
+                </Picker>
+              ) : null}
+              <Button label={t('settings.changeLanguage')} onPress={openLanguageSheet} />
+            </NativeSection>
 
             <NativeSection title={t('settings.homeScreen')} footer={t('settings.continueButtonNote')}>
               <Toggle label={t('settings.continueButton')} isOn={continueButton} onIsOnChange={toggleContinueButton} />
@@ -84,16 +81,14 @@ export default function GeneralSettingsScreen() {
       }}
       fallback={
         <>
-          {languagePickerAvailable || isIOS ? (
-            <ListSection header={t('settings.language')}>
-              {languagePickerAvailable
-                ? languageOptions.map((o) => (
-                    <CheckCell key={o.value} label={o.label} checked={localePreference === o.value} onPress={() => setLocalePreference(o.value)} />
-                  ))
-                : null}
-              {isIOS ? <LinkCell label={t('settings.changeLanguage')} onPress={openLanguageSheet} /> : null}
-            </ListSection>
-          ) : null}
+          <ListSection header={t('settings.language')}>
+            {__DEV__
+              ? languageOptions.map((o) => (
+                  <CheckCell key={o.value} label={o.label} checked={localePreference === o.value} onPress={() => setLocalePreference(o.value)} />
+                ))
+              : null}
+            <LinkCell label={t('settings.changeLanguage')} onPress={openLanguageSheet} />
+          </ListSection>
 
           <ListSection header={t('settings.homeScreen')} footer={t('settings.continueButtonNote')}>
             <SwitchCell label={t('settings.continueButton')} value={continueButton} onValueChange={toggleContinueButton} />
