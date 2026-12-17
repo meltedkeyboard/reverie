@@ -1,6 +1,7 @@
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
+import { SymbolView } from 'expo-symbols'
 
 import { useTranslation } from '@/i18n'
 import { FONTS } from '@/lib/core/platform'
@@ -21,12 +22,23 @@ export default function LanguageSheetScreen() {
 
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom, 24) }]}>
-      <View style={styles.content}>
-        <Text style={styles.title}>{t('settings.languageSheetTitle')}</Text>
+      <Text style={styles.title}>{t('settings.languageSheetTitle')}</Text>
+
+      <View style={styles.middle}>
+        <View pointerEvents="none" style={styles.globeLayer}>
+          <SymbolView
+            name="globe"
+            tintColor={styles.globeIcon.tintColor}
+            style={styles.globeIcon}
+          />
+        </View>
         <Text style={styles.body}>{t('settings.languageSheetBody')}</Text>
       </View>
 
-      <Pressable onPress={handleOpenSettings} style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}>
+      <Pressable
+        onPress={handleOpenSettings}
+        style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+      >
         <Text style={styles.buttonText}>{t('settings.openSystemSettings')}</Text>
       </Pressable>
     </View>
@@ -37,12 +49,8 @@ const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     container: {
       flex: 1,
-      justifyContent: 'space-between',
       paddingHorizontal: 20,
       paddingTop: 24,
-    },
-    content: {
-      gap: 12,
     },
     title: {
       color: colors.text,
@@ -51,10 +59,35 @@ const makeStyles = (colors: Colors) =>
       lineHeight: 30,
       textAlign: 'center',
     },
+    middle: {
+      flex: 1,
+      minHeight: 156,
+      paddingVertical: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    globeLayer: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    globeIcon: {
+      width: 132,
+      height: 132,
+      tintColor: colors.accent,
+      opacity: 0.16,
+    },
     body: {
+      width: '100%',
       color: colors.textMuted,
       fontSize: 17,
       lineHeight: 24,
+      textAlign: 'center',
+      zIndex: 1,
     },
     button: {
       height: 48,
