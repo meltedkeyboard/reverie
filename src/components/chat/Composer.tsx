@@ -1,7 +1,7 @@
 import { Icon } from '@/components/visuals/Icon'
 import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Pressable,
   ScrollView,
@@ -17,11 +17,10 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { KeyboardController, KeyboardStickyView } from 'react-native-keyboard-controller'
 import Animated, {
   Easing,
-  interpolate,
+  cancelAnimation,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withSpring,
   withTiming,
   type SharedValue,
@@ -46,7 +45,13 @@ import { useDatabase } from '@/db/provider'
 import { reorderFeel } from '@/hooks/features/useReorder'
 import { CHAT_COLUMN } from '@/hooks/util/useLayoutMode'
 import { useTranslation } from '@/i18n'
-import { finishAttachSession, setAttachAfter, setAttachSession, type AttachSession, type AttachTimerSession } from '@/lib/chat/attachSession'
+import {
+  finishAttachSession,
+  setAttachAfter,
+  setAttachSession,
+  type AttachSession,
+  type AttachTimerSession,
+} from '@/lib/chat/attachSession'
 import { isAndroid, isIOS, isWeb } from '@/lib/core/platform'
 import { pickMessageImages, pictureUri } from '@/lib/images/attachments'
 import type { ImageSource } from '@/lib/images/images'
@@ -175,53 +180,245 @@ export function Composer({
   const [picking, setPicking] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
   const [quickVisible, setQuickVisible] = useState(false)
+  const [quickMounted, setQuickMounted] = useState(false)
   const [quickPhotos, setQuickPhotos] = useState<MessageImage[]>([])
+  const quickOpenRef = useRef(false)
+  const quickPhotosRef = useRef<MessageImage[]>([])
+  const quickFetchRef = useRef<Promise<MessageImage[]> | null>(null)
+  const quickFetchDbRef = useRef<typeof db | null>(null)
+  const quickFetchedAtRef = useRef(0)
   const quickReqRef = useRef(0)
+  const quickRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const skipPlusPressRef = useRef(false)
+  const mountedRef = useRef(true)
+
+  // Shared UI-thread clocks avoid 12 React re-renders and 12 useEffect launches on open/close.
+  const quickOpenMs = useSharedValue(0)
+  const quickCloseMs = useSharedValue(0)
+  const plusTurn = useSharedValue(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (quickRefreshTimerRef.current) {
+        clearTimeout(quickRefreshTimerRef.current)
+        quickRefreshTimerRef.current = null
+      }
+    }
+  }, [])
 
   const imageUris = useMemo(() => images.map(pictureUri), [images])
   const selectedFiles = useMemo(() => new Set(images.map((p) => p.file)), [images])
   const thumbs = useImageGroup()
 
+  // Deduplicate concurrent recent-pictures queries for the same database instance.
+  const loadQuickSlice = useCallback(() => {
+    if (quickFetchRef.current && quickFetchDbRef.current === db) {
+      return quickFetchRef.current
+    }
+    quickFetchDbRef.current = db
+    const task = loadRecentPictures(db)
+      .then((recents) => recents?.slice(0, QUICK_LIMIT) ?? [])
+      .finally(() => {
+        if (quickFetchRef.current === task) {
+          quickFetchRef.current = null
+          quickFetchDbRef.current = null
+        }
+      })
+    quickFetchRef.current = task
+    return task
+  }, [db])
+
+  // Preload recent photos and mount the hidden strip while idle so the first hold never hitches.
+  const warmQuick = useCallback(
+    (respectTtl = false) => {
+      if (
+        respectTtl &&
+        quickPhotosRef.current.length > 0 &&
+        Date.now() - quickFetchedAtRef.current < QUICK_WARM_TTL
+      ) {
+        return
+      }
+      loadQuickSlice()
+        .then((slice) => {
+          if (!mountedRef.current || quickOpenRef.current) return
+          quickFetchedAtRef.current = Date.now()
+          if (!samePhotoList(quickPhotosRef.current, slice)) {
+            quickPhotosRef.current = slice
+            setQuickPhotos(slice)
+          }
+          if (slice.length > 0) setQuickMounted(true)
+        })
+        .catch(() => {})
+    },
+    [loadQuickSlice]
+  )
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      warmQuick(false)
+    }, QUICK_WARM_DELAY)
+    return () => clearTimeout(id)
+  }, [warmQuick])
+
+  // Launch the fan-out timeline and + rotation directly on the UI thread with zero React latency.
+  const startQuickOpenAnim = useCallback(
+    (count: number) => {
+      const safeCount = Math.max(1, count)
+      const totalOpenMs = (safeCount - 1) * QUICK_OPEN_STAGGER + QUICK_OPEN_SPRING_MS
+      const totalCloseMs = (safeCount - 1) * QUICK_CLOSE_STAGGER + QUICK_CLOSE_DURATION
+      const isMidClose =
+        quickOpenMs.value > 0 && quickCloseMs.value > 0 && quickCloseMs.value < totalCloseMs - 1
+
+      if (isMidClose) {
+        const unwindMs = Math.max(1, Math.min(QUICK_CLOSE_DURATION, quickCloseMs.value))
+        quickCloseMs.value = withTiming(0, { duration: unwindMs, easing: Easing.out(Easing.cubic) })
+        const remainOpenMs = Math.max(1, totalOpenMs - quickOpenMs.value)
+        quickOpenMs.value = withTiming(totalOpenMs, { duration: remainOpenMs, easing: Easing.linear })
+      } else {
+        cancelAnimation(quickCloseMs)
+        cancelAnimation(quickOpenMs)
+        quickCloseMs.value = 0
+        quickOpenMs.value = 0
+        quickOpenMs.value = withTiming(totalOpenMs, { duration: totalOpenMs, easing: Easing.linear })
+      }
+      plusTurn.value = withSpring(1, PLUS_SPRING)
+    },
+    [quickOpenMs, quickCloseMs, plusTurn]
+  )
+
+  // Collapse the fan smoothly from each card's current progress, then reset clocks once hidden.
+  const startQuickCloseAnim = useCallback(
+    (count: number) => {
+      const safeCount = Math.max(1, count)
+      const totalCloseMs = (safeCount - 1) * QUICK_CLOSE_STAGGER + QUICK_CLOSE_DURATION
+      cancelAnimation(quickOpenMs)
+      const remaining = Math.max(1, totalCloseMs - quickCloseMs.value)
+      quickCloseMs.value = withTiming(
+        totalCloseMs,
+        { duration: remaining, easing: Easing.linear },
+        (finished) => {
+          if (finished) {
+            quickOpenMs.value = 0
+            quickCloseMs.value = 0
+          }
+        }
+      )
+      plusTurn.value = withSpring(0, PLUS_SPRING)
+    },
+    [quickOpenMs, quickCloseMs, plusTurn]
+  )
+
   // Close the quick-pick fan cleanly and invalidate any in-flight recents fetch.
   const closeQuick = useCallback(() => {
     quickReqRef.current += 1
+    if (quickRefreshTimerRef.current) {
+      clearTimeout(quickRefreshTimerRef.current)
+      quickRefreshTimerRef.current = null
+    }
+    if (!quickOpenRef.current) return
+    quickOpenRef.current = false
+    startQuickCloseAnim(quickPhotosRef.current.length)
     setQuickOpen(false)
-  }, [])
+  }, [startQuickCloseAnim])
 
   // Hold + to rotate it into an X and fan recent photos out above the composer.
   const openQuick = useCallback(async () => {
-    if (picking || quickOpen) return
+    if (picking || quickOpenRef.current) return
     skipPlusPressRef.current = true
+    quickOpenRef.current = true
     const req = ++quickReqRef.current
+    const openedAt = Date.now()
+    const cachedCount = quickPhotosRef.current.length
+    const hasCached = cachedCount > 0
+
+    // Start native animations before React state reconciliation or any async DB work.
+    if (hasCached) {
+      startQuickOpenAnim(cachedCount)
+      startTransition(() => {
+        setQuickMounted(true)
+        setQuickVisible(true)
+        setQuickOpen(true)
+      })
+    } else {
+      plusTurn.value = withSpring(1, PLUS_SPRING)
+      setQuickOpen(true)
+    }
+
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
-    setQuickOpen(true)
-    try {
-      const recents = await loadRecentPictures(db)
-      if (req !== quickReqRef.current) return
-      const slice = recents?.slice(0, QUICK_LIMIT) ?? []
+
+    // Skip the DB query completely while the warmed snapshot is still fresh.
+    if (hasCached && openedAt - quickFetchedAtRef.current < QUICK_WARM_TTL) return
+
+    const applySlice = (slice: MessageImage[]) => {
+      if (!mountedRef.current || req !== quickReqRef.current) return
       if (!slice.length) {
-        setQuickOpen(false)
+        quickPhotosRef.current = []
+        setQuickPhotos([])
+        closeQuick()
         return
       }
-      setQuickPhotos(slice)
-      setQuickVisible(true)
-    } catch {
-      if (req === quickReqRef.current) setQuickOpen(false)
+      const prevCount = quickPhotosRef.current.length
+      if (!samePhotoList(quickPhotosRef.current, slice)) {
+        quickPhotosRef.current = slice
+        setQuickPhotos(slice)
+        if (slice.length > prevCount && quickOpenRef.current) {
+          const nextTotalOpenMs = (slice.length - 1) * QUICK_OPEN_STAGGER + QUICK_OPEN_SPRING_MS
+          const remain = Math.max(1, nextTotalOpenMs - quickOpenMs.value)
+          quickOpenMs.value = withTiming(nextTotalOpenMs, { duration: remain, easing: Easing.linear })
+        }
+      }
     }
-  }, [db, picking, quickOpen])
 
-  // Keep the strip mounted briefly while cards animate back into the + button.
+    try {
+      const slice = await loadQuickSlice()
+      if (!mountedRef.current || req !== quickReqRef.current) return
+      quickFetchedAtRef.current = Date.now()
+
+      // Never mutate the card list mid-spring when cached thumbnails are already fanning out.
+      if (hasCached) {
+        const wait = Math.max(0, QUICK_REFRESH_SETTLE_MS - (Date.now() - openedAt))
+        if (wait > 0) {
+          if (quickRefreshTimerRef.current) clearTimeout(quickRefreshTimerRef.current)
+          quickRefreshTimerRef.current = setTimeout(() => {
+            quickRefreshTimerRef.current = null
+            applySlice(slice)
+          }, wait)
+        } else {
+          applySlice(slice)
+        }
+        return
+      }
+
+      if (!slice.length) {
+        quickPhotosRef.current = []
+        setQuickPhotos([])
+        closeQuick()
+        return
+      }
+      quickPhotosRef.current = slice
+      setQuickPhotos(slice)
+      setQuickMounted(true)
+      setQuickVisible(true)
+      startQuickOpenAnim(slice.length)
+    } catch {
+      if (mountedRef.current && req === quickReqRef.current && !hasCached) closeQuick()
+    }
+  }, [picking, loadQuickSlice, startQuickOpenAnim, closeQuick, plusTurn, quickOpenMs])
+
+  // Keep logical visibility while cards animate back into the + button.
   useEffect(() => {
     if (quickOpen || !quickVisible) return
-    const wait = Math.max(0, quickPhotos.length - 1) * QUICK_CLOSE_STAGGER + QUICK_CLOSE_DURATION + 30
+    const wait =
+      Math.max(0, quickPhotos.length - 1) * QUICK_CLOSE_STAGGER + QUICK_CLOSE_DURATION + 30
     const timerId = setTimeout(() => setQuickVisible(false), wait)
     return () => clearTimeout(timerId)
   }, [quickOpen, quickVisible, quickPhotos.length])
 
   // Close quick-pick if editing begins.
   useEffect(() => {
-    if (editing && quickOpen) closeQuick()
+    if (editing && (quickOpenRef.current || quickOpen)) closeQuick()
   }, [editing, quickOpen, closeQuick])
 
   const toggleQuickPhoto = useCallback((photo: MessageImage) => {
@@ -281,7 +478,10 @@ export function Composer({
   const suggesting = !editing && !!suggestion
   suggestingRef.current = suggesting
   const suggestionJoiner =
-    text && suggestion && !/\s$/.test(text) && !/^(?:\s|[,.;:!?\u2026'"\u201d\u00bb)\]])/.test(suggestion)
+    text &&
+    suggestion &&
+    !/\s$/.test(text) &&
+    !/^(?:\s|[,.;:!?\u2026'"\u201d\u00bb)\]])/.test(suggestion)
       ? ' '
       : ''
 
@@ -393,11 +593,6 @@ export function Composer({
   }))
 
   // Rotate the + glyph 45deg into an X while quick-pick mode is active.
-  const plusTurn = useSharedValue(0)
-  useEffect(() => {
-    plusTurn.value = withSpring(quickOpen ? 1 : 0, { damping: 16, stiffness: 260, mass: 0.8 })
-  }, [quickOpen, plusTurn])
-
   const plusIconStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${plusTurn.value * 45}deg` }],
   }))
@@ -448,7 +643,10 @@ export function Composer({
       await KeyboardController.dismiss({ animated: true })
     }
 
-    const [recents, galleries] = await Promise.all([loadRecentPictures(db), loadAttachGalleries(db, cast ?? [])])
+    const [recents, galleries] = await Promise.all([
+      loadRecentPictures(db),
+      loadAttachGalleries(db, cast ?? []),
+    ])
     const next: AttachSession = {
       opened: Date.now(),
       look,
@@ -498,7 +696,8 @@ export function Composer({
   }
 
   const pictured = images.length > 0 && !editing && !quickVisible
-  const expanded = docked || opened || pictured || wraps || text.includes('\n') || (suggesting && !!suggestion?.includes('\n'))
+  const expanded =
+    docked || opened || pictured || wraps || text.includes('\n') || (suggesting && !!suggestion?.includes('\n'))
 
   const expandAnim = useSharedValue(expanded ? 1 : 0)
   useEffect(() => {
@@ -534,7 +733,7 @@ export function Composer({
       skipPlusPressRef.current = false
       return
     }
-    if (quickOpen) {
+    if (quickOpenRef.current) {
       closeQuick()
       return
     }
@@ -546,6 +745,7 @@ export function Composer({
     <Pressable
       onPressIn={() => {
         skipPlusPressRef.current = false
+        if (!quickOpenRef.current && !picking) warmQuick(true)
       }}
       onPress={handlePlusPress}
       onLongPress={openQuick}
@@ -653,7 +853,13 @@ export function Composer({
           <View style={styles.banner}>
             <Icon name="create-outline" size={15} color={effectiveAccent} />
             <Text style={styles.bannerText}>{t('chat.editingMessage')}</Text>
-            <IconButton name="close" size={18} color={colors.textMuted} onPress={onCancelEdit} style={styles.bannerClose} />
+            <IconButton
+              name="close"
+              size={18}
+              color={colors.textMuted}
+              onPress={onCancelEdit}
+              style={styles.bannerClose}
+            />
           </View>
         ) : null}
 
@@ -728,7 +934,9 @@ export function Composer({
                       numberOfLines={GHOST_MAX_LINES}
                       ellipsizeMode="tail"
                       onLayout={(e) => setGhostHeight(e.nativeEvent.layout.height)}
-                      onTextLayout={(e) => Haptics.setSuggestionOverflowed(e.nativeEvent.lines.length > GHOST_MAX_LINES)}
+                      onTextLayout={(e) =>
+                        Haptics.setSuggestionOverflowed(e.nativeEvent.lines.length > GHOST_MAX_LINES)
+                      }
                     >
                       {text ? <Text style={{ color: 'transparent' }}>{`${text}${suggestionJoiner}`}</Text> : null}
                       {suggestion}
@@ -741,7 +949,11 @@ export function Composer({
               <Animated.Text
                 style={[
                   styles.placeholder,
-                  { left: editing ? 14 : SIDE_PAD, top: docked ? 12 : 8, color: inputColors.placeholderTextColor },
+                  {
+                    left: editing ? 14 : SIDE_PAD,
+                    top: docked ? 12 : 8,
+                    color: inputColors.placeholderTextColor,
+                  },
                   placeholderStyle,
                 ]}
                 numberOfLines={1}
@@ -787,31 +999,20 @@ export function Composer({
 
   return (
     <KeyboardStickyView style={styles.dock} offset={{ closed: 0, opened: insets.bottom }} pointerEvents="box-none">
-      {quickVisible && quickPhotos.length > 0 ? (
-        <View style={[styles.quickBar, barSidePadding]} pointerEvents="box-none">
-          <Animated.View style={[styles.quickInner, narrowStyle]} pointerEvents="box-none">
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              style={styles.quickScroll}
-              contentContainerStyle={styles.quickContent}
-            >
-              {quickPhotos.map((photo, index) => (
-                <QuickPhotoCard
-                  key={photo.file}
-                  photo={photo}
-                  index={index}
-                  total={quickPhotos.length}
-                  open={quickOpen}
-                  selected={selectedFiles.has(photo.file)}
-                  accent={effectiveAccent}
-                  onPress={() => toggleQuickPhoto(photo)}
-                />
-              ))}
-            </ScrollView>
-          </Animated.View>
-        </View>
+      {quickMounted && quickPhotos.length > 0 ? (
+        <QuickPickStrip
+          photos={quickPhotos}
+          open={quickOpen}
+          openMs={quickOpenMs}
+          closeMs={quickCloseMs}
+          selectedFiles={selectedFiles}
+          accent={effectiveAccent}
+          narrow={narrow}
+          paddingLeft={barSidePadding.paddingLeft}
+          paddingRight={barSidePadding.paddingRight}
+          styles={styles}
+          onToggle={toggleQuickPhoto}
+        />
       ) : null}
 
       {accessory ? (
@@ -831,7 +1032,14 @@ export function Composer({
         </BlurBar>
       )}
 
-      {!isIOS ? <AttachSheet visible={menuShown} session={session} onClose={closeMenu} onDismissed={() => finishAttachSession()} /> : null}
+      {!isIOS ? (
+        <AttachSheet
+          visible={menuShown}
+          session={session}
+          onClose={closeMenu}
+          onDismissed={() => finishAttachSession()}
+        />
+      ) : null}
     </KeyboardStickyView>
   )
 }
@@ -839,7 +1047,9 @@ export function Composer({
 export function ComposerFloat({ top, children }: { top: SharedValue<number>; children: React.ReactNode }) {
   const insets = useSafeAreaInsets()
   const styles = useStyles(createStyles)
-  const style = useAnimatedStyle(() => ({ bottom: withTiming(top.value, { duration: 180, easing: Easing.out(Easing.cubic) }) }))
+  const style = useAnimatedStyle(() => ({
+    bottom: withTiming(top.value, { duration: 180, easing: Easing.out(Easing.cubic) }),
+  }))
   return (
     <KeyboardStickyView style={styles.dock} offset={{ closed: 0, opened: insets.bottom }} pointerEvents="box-none">
       <Animated.View style={[styles.floatSlot, style]} pointerEvents="box-none">
@@ -905,9 +1115,21 @@ const QUICK_GAP = 8
 const QUICK_RADIUS = 14
 const QUICK_BORDER = 3
 const QUICK_LIMIT = 12
+const QUICK_WARM_DELAY = 350
+const QUICK_WARM_TTL = 15_000
 const QUICK_OPEN_STAGGER = 42
+const QUICK_OPEN_SPRING_MS = 680
+const QUICK_OPEN_SPRING_SEC = QUICK_OPEN_SPRING_MS / 1000
 const QUICK_CLOSE_STAGGER = 18
 const QUICK_CLOSE_DURATION = 160
+const QUICK_REFRESH_SETTLE_MS = 280
+const QUICK_PRIORITY_COUNT = 5
+const PLUS_SPRING = { damping: 16, stiffness: 260, mass: 0.8 } as const
+// Analytical underdamped spring constants matching { damping: 14, stiffness: 210, mass: 0.78 }.
+const QUICK_SPRING_DECAY = 14 / (2 * 0.78)
+const QUICK_SPRING_W0_SQ = 210 / 0.78
+const QUICK_SPRING_WD = Math.sqrt(QUICK_SPRING_W0_SQ - QUICK_SPRING_DECAY * QUICK_SPRING_DECAY)
+const QUICK_SPRING_ZETA_RATIO = QUICK_SPRING_DECAY / QUICK_SPRING_WD
 // Approximate center of the + button relative to the quick strip's left edge.
 const QUICK_ORIGIN_X = EDGE + SIDE / 2 - QUICK_SIZE / 2
 const QUICK_ORIGIN_Y = QUICK_SIZE + 26
@@ -922,55 +1144,160 @@ const ICONS = {
 
 const THUMB_RADIUS = 14
 
+// Compare photo lists by file key to skip redundant React updates on background refreshes.
+function samePhotoList(a: MessageImage[], b: MessageImage[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].file !== b[i].file) return false
+  }
+  return true
+}
+
+type ComposerStyles = ReturnType<typeof createStyles>
+
+type QuickPickStripProps = {
+  photos: MessageImage[]
+  open: boolean
+  openMs: SharedValue<number>
+  closeMs: SharedValue<number>
+  selectedFiles: Set<string>
+  accent: string
+  narrow: SharedValue<number>
+  paddingLeft: number
+  paddingRight: number
+  styles: ComposerStyles
+  onToggle: (photo: MessageImage) => void
+}
+
+const QuickPickStrip = memo(function QuickPickStrip({
+  photos,
+  open,
+  openMs,
+  closeMs,
+  selectedFiles,
+  accent,
+  narrow,
+  paddingLeft,
+  paddingRight,
+  styles,
+  onToggle,
+}: QuickPickStripProps) {
+  const narrowStyle = useAnimatedStyle(() => ({ paddingHorizontal: narrow.value * NARROW_INSET }))
+  const barStyle = useMemo(
+    () => [styles.quickBar, { paddingLeft, paddingRight }],
+    [styles.quickBar, paddingLeft, paddingRight]
+  )
+
+  return (
+    <View
+      style={barStyle}
+      pointerEvents={open ? 'box-none' : 'none'}
+      accessibilityElementsHidden={!open}
+      importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
+    >
+      <Animated.View style={[styles.quickInner, narrowStyle]} pointerEvents={open ? 'box-none' : 'none'}>
+        <ScrollView
+          horizontal
+          scrollEnabled={open}
+          pointerEvents={open ? 'auto' : 'none'}
+          showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          style={styles.quickScroll}
+          contentContainerStyle={styles.quickContent}
+        >
+          {photos.map((photo, index) => (
+            <QuickPhotoCard
+              key={photo.file}
+              photo={photo}
+              index={index}
+              total={photos.length}
+              openMs={openMs}
+              closeMs={closeMs}
+              selected={selectedFiles.has(photo.file)}
+              accent={accent}
+              styles={styles}
+              onToggle={onToggle}
+            />
+          ))}
+        </ScrollView>
+      </Animated.View>
+    </View>
+  )
+})
+
 type QuickPhotoCardProps = {
   photo: MessageImage
   index: number
   total: number
-  open: boolean
+  openMs: SharedValue<number>
+  closeMs: SharedValue<number>
   selected: boolean
   accent: string
-  onPress: () => void
+  styles: ComposerStyles
+  onToggle: (photo: MessageImage) => void
 }
 
-function QuickPhotoCard({ photo, index, total, open, selected, accent, onPress }: QuickPhotoCardProps) {
-  const styles = useStyles(createStyles)
-  const uri = useMemo(() => pictureUri(photo), [photo])
-  const progress = useSharedValue(0)
-
-  useEffect(() => {
-    if (open) {
-      progress.value = withDelay(
-        index * QUICK_OPEN_STAGGER,
-        withSpring(1, { damping: 14, stiffness: 210, mass: 0.78 })
-      )
-    } else {
-      progress.value = withDelay(
-        Math.max(0, total - 1 - index) * QUICK_CLOSE_STAGGER,
-        withTiming(0, { duration: QUICK_CLOSE_DURATION, easing: Easing.in(Easing.cubic) })
-      )
-    }
-  }, [open, index, total, progress])
-
+const QuickPhotoCard = memo(function QuickPhotoCard({
+  photo,
+  index,
+  total,
+  openMs,
+  closeMs,
+  selected,
+  accent,
+  styles,
+  onToggle,
+}: QuickPhotoCardProps) {
+  const source = useMemo(() => ({ uri: pictureUri(photo) }), [photo])
   const startX = QUICK_ORIGIN_X - index * (QUICK_SIZE + QUICK_GAP)
   const startRotate = Math.max(-26, Math.min(26, -14 + index * 7))
 
   const cardStyle = useAnimatedStyle(() => {
-    const p = progress.value
+    const t = (openMs.value - index * QUICK_OPEN_STAGGER) / 1000
+    let openP = 0
+    if (t >= QUICK_OPEN_SPRING_SEC) {
+      openP = 1
+    } else if (t > 0) {
+      const decay = Math.exp(-QUICK_SPRING_DECAY * t)
+      openP =
+        1 -
+        decay *
+          (Math.cos(QUICK_SPRING_WD * t) + QUICK_SPRING_ZETA_RATIO * Math.sin(QUICK_SPRING_WD * t))
+    }
+
+    const closeElapsed = closeMs.value - (total - 1 - index) * QUICK_CLOSE_STAGGER
+    let p = openP
+    if (closeElapsed >= QUICK_CLOSE_DURATION) {
+      p = 0
+    } else if (closeElapsed > 0) {
+      const u = closeElapsed / QUICK_CLOSE_DURATION
+      p = openP * (1 - u * u * u)
+    }
+
+    const opacity = p * 2.2
     return {
-      opacity: Math.min(1, Math.max(0, p * 2.2)),
+      opacity: opacity > 1 ? 1 : opacity < 0 ? 0 : opacity,
       transform: [
-        { translateX: interpolate(p, [0, 1], [startX, 0]) },
-        { translateY: interpolate(p, [0, 1], [QUICK_ORIGIN_Y, 0]) },
-        { scale: interpolate(p, [0, 1], [0.22, 1]) },
-        { rotate: `${interpolate(p, [0, 1], [startRotate, 0])}deg` },
+        { translateX: startX * (1 - p) },
+        { translateY: QUICK_ORIGIN_Y * (1 - p) },
+        { scale: 0.22 + 0.78 * p },
+        { rotate: `${startRotate * (1 - p)}deg` },
       ],
     }
-  })
+  }, [index, total, startX, startRotate])
+
+  const handlePress = useCallback(() => {
+    onToggle(photo)
+  }, [onToggle, photo])
 
   return (
-    <Animated.View style={[styles.quickCardWrap, cardStyle]}>
+    <Animated.View
+      style={[styles.quickCardWrap, cardStyle]}
+      shouldRasterizeIOS
+      renderToHardwareTextureAndroid
+    >
       <Pressable
-        onPress={onPress}
+        onPress={handlePress}
         accessibilityRole="button"
         accessibilityState={{ selected }}
         style={({ pressed }) => [
@@ -979,15 +1306,28 @@ function QuickPhotoCard({ photo, index, total, open, selected, accent, onPress }
           pressed && styles.pressed,
         ]}
       >
-        <View style={[styles.quickImageWrap, selected && styles.quickImageWrapSelected]}>
-          <Image source={{ uri }} style={styles.quickImage} contentFit="cover" transition={120} />
-        </View>
+        <Image
+          source={source}
+          style={[styles.quickImage, selected && styles.quickImageSelected]}
+          contentFit="cover"
+          cachePolicy="memory-disk"
+          allowDownscaling
+          priority={index < QUICK_PRIORITY_COUNT ? 'high' : 'normal'}
+          recyclingKey={photo.file}
+          transition={0}
+        />
       </Pressable>
     </Animated.View>
   )
-}
+})
 
-type AttachedThumbProps = { image: MessageImage; uri: string; index: number; group: ImageGroup; onRemove: () => void }
+type AttachedThumbProps = {
+  image: MessageImage
+  uri: string
+  index: number
+  group: ImageGroup
+  onRemove: () => void
+}
 
 function AttachedThumb({ image, uri, index, group, onRemove }: AttachedThumbProps) {
   const styles = useStyles(createStyles)
@@ -1032,6 +1372,8 @@ const createStyles = (colors: Colors) =>
     quickCardWrap: {
       width: QUICK_SIZE,
       height: QUICK_SIZE,
+      borderRadius: QUICK_RADIUS,
+      backgroundColor: colors.surfaceRaised,
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.22,
@@ -1039,16 +1381,22 @@ const createStyles = (colors: Colors) =>
       elevation: 4,
     },
     quickCard: { width: QUICK_SIZE, height: QUICK_SIZE, borderRadius: QUICK_RADIUS },
-    quickImageWrap: { flex: 1, borderRadius: QUICK_RADIUS, overflow: 'hidden' },
-    quickImageWrapSelected: { borderRadius: QUICK_RADIUS - QUICK_BORDER },
-    quickImage: { width: '100%', height: '100%' },
+    quickImage: { flex: 1, borderRadius: QUICK_RADIUS },
+    quickImageSelected: { borderRadius: QUICK_RADIUS - QUICK_BORDER },
     bar: { paddingTop: BAR_PAD_TOP, paddingHorizontal: BAR_PAD_SIDE },
     floatingBar: { paddingTop: BAR_PAD_TOP, paddingHorizontal: BAR_PAD_SIDE },
     fade: { position: 'absolute', top: -28, left: 0, right: 0, bottom: 0 },
     banner: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 10, paddingTop: 2 },
     bannerText: { flex: 1, color: colors.textMuted, fontSize: 13 },
     bannerClose: { width: 28, height: 28 },
-    row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, width: '100%', maxWidth: CHAT_COLUMN, alignSelf: 'center' },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      gap: 8,
+      width: '100%',
+      maxWidth: CHAT_COLUMN,
+      alignSelf: 'center',
+    },
     field: { flex: 1, borderRadius: 26, padding: FIELD_PAD },
     hushed: { borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong },
     attachment: { margin: 6, marginBottom: 2, marginRight: 8 },
@@ -1099,7 +1447,14 @@ const createStyles = (colors: Colors) =>
       flexShrink: 1,
     },
     dockGroupActive: { backgroundColor: colors.accentSoft },
-    send: { width: SIDE, height: SIDE, borderRadius: SIDE / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+    send: {
+      width: SIDE,
+      height: SIDE,
+      borderRadius: SIDE / 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    },
     sendDocked: { width: 32, height: 32, borderRadius: 16, marginRight: 4 },
     pressed: { opacity: 0.85 },
   })
