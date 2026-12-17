@@ -1,9 +1,10 @@
 import { Icon } from '@/components/visuals/Icon'
 import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,9 +17,11 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { KeyboardController, KeyboardStickyView } from 'react-native-keyboard-controller'
 import Animated, {
   Easing,
+  interpolate,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withSpring,
   withTiming,
   type SharedValue,
@@ -170,8 +173,65 @@ export function Composer({
   picturedRef.current = images.length > 0 && !editing
 
   const [picking, setPicking] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [quickVisible, setQuickVisible] = useState(false)
+  const [quickPhotos, setQuickPhotos] = useState<MessageImage[]>([])
+  const quickReqRef = useRef(0)
+  const skipPlusPressRef = useRef(false)
+
   const imageUris = useMemo(() => images.map(pictureUri), [images])
+  const selectedFiles = useMemo(() => new Set(images.map((p) => p.file)), [images])
   const thumbs = useImageGroup()
+
+  // Close the quick-pick fan cleanly and invalidate any in-flight recents fetch.
+  const closeQuick = useCallback(() => {
+    quickReqRef.current += 1
+    setQuickOpen(false)
+  }, [])
+
+  // Hold + to rotate it into an X and fan recent photos out above the composer.
+  const openQuick = useCallback(async () => {
+    if (picking || quickOpen) return
+    skipPlusPressRef.current = true
+    const req = ++quickReqRef.current
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)
+    setQuickOpen(true)
+    try {
+      const recents = await loadRecentPictures(db)
+      if (req !== quickReqRef.current) return
+      const slice = recents?.slice(0, QUICK_LIMIT) ?? []
+      if (!slice.length) {
+        setQuickOpen(false)
+        return
+      }
+      setQuickPhotos(slice)
+      setQuickVisible(true)
+    } catch {
+      if (req === quickReqRef.current) setQuickOpen(false)
+    }
+  }, [db, picking, quickOpen])
+
+  // Keep the strip mounted briefly while cards animate back into the + button.
+  useEffect(() => {
+    if (quickOpen || !quickVisible) return
+    const wait = Math.max(0, quickPhotos.length - 1) * QUICK_CLOSE_STAGGER + QUICK_CLOSE_DURATION + 30
+    const timerId = setTimeout(() => setQuickVisible(false), wait)
+    return () => clearTimeout(timerId)
+  }, [quickOpen, quickVisible, quickPhotos.length])
+
+  // Close quick-pick if editing begins.
+  useEffect(() => {
+    if (editing && quickOpen) closeQuick()
+  }, [editing, quickOpen, closeQuick])
+
+  const toggleQuickPhoto = useCallback((photo: MessageImage) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
+    setImages((current) =>
+      current.some((p) => p.file === photo.file)
+        ? current.filter((p) => p.file !== photo.file)
+        : [...current, photo]
+    )
+  }, [])
 
   const shownKey = useRef(resetKey)
   useEffect(() => {
@@ -181,6 +241,7 @@ export function Composer({
     setText(initialText)
     setImages([])
     setOpened(false)
+    closeQuick()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey])
 
@@ -331,6 +392,16 @@ export function Composer({
     transform: [{ scale: (docked ? 0.94 : 0.92) + armed.value * (docked ? 0.06 : 0.08) }],
   }))
 
+  // Rotate the + glyph 45deg into an X while quick-pick mode is active.
+  const plusTurn = useSharedValue(0)
+  useEffect(() => {
+    plusTurn.value = withSpring(quickOpen ? 1 : 0, { damping: 16, stiffness: 260, mass: 0.8 })
+  }, [quickOpen, plusTurn])
+
+  const plusIconStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${plusTurn.value * 45}deg` }],
+  }))
+
   const onPress = () => {
     if (mode === 'stop') return onStop()
     if (mode === 'continue') return onContinue?.()
@@ -339,6 +410,7 @@ export function Composer({
       onSend(value, images)
       setText('')
       setImages([])
+      closeQuick()
       if (inserted.current) {
         inserted.current = false
         setInputKey((key) => key + 1)
@@ -425,7 +497,7 @@ export function Composer({
     setMenuShown(false)
   }
 
-  const pictured = images.length > 0 && !editing
+  const pictured = images.length > 0 && !editing && !quickVisible
   const expanded = docked || opened || pictured || wraps || text.includes('\n') || (suggesting && !!suggestion?.includes('\n'))
 
   const expandAnim = useSharedValue(expanded ? 1 : 0)
@@ -457,15 +529,36 @@ export function Composer({
       (FIELD_PAD + SIDE_PAD)
   )
 
+  const handlePlusPress = () => {
+    if (skipPlusPressRef.current) {
+      skipPlusPressRef.current = false
+      return
+    }
+    if (quickOpen) {
+      closeQuick()
+      return
+    }
+    if (menuShown) closeMenu()
+    else openMenu()
+  }
+
   const plus = editing ? null : (
     <Pressable
-      onPress={() => (menuShown ? closeMenu() : openMenu())}
-      disabled={picking}
+      onPressIn={() => {
+        skipPlusPressRef.current = false
+      }}
+      onPress={handlePlusPress}
+      onLongPress={openQuick}
+      delayLongPress={260}
       hitSlop={4}
-      accessibilityLabel={t('attach.title')}
-      style={[styles.plus, picking && { opacity: 0.55 }]}
+      accessibilityRole="button"
+      accessibilityLabel={quickOpen ? t('common.close') : t('attach.title')}
+      accessibilityState={{ expanded: quickOpen }}
+      style={styles.plus}
     >
-      <Icon name="add" size={27} color={colors.text} />
+      <Animated.View style={plusIconStyle}>
+        <Icon name="add" size={27} color={colors.text} />
+      </Animated.View>
     </Pressable>
   )
 
@@ -538,6 +631,15 @@ export function Composer({
     const h = e.nativeEvent.layout.height
     accessoryH.value = h
     if (top) top.value = barH.value + h
+  }
+
+  const barSidePadding = {
+    paddingLeft: Math.max(BAR_PAD_SIDE, insets.left + 4),
+    paddingRight: Math.max(BAR_PAD_SIDE, insets.right + 4),
+  }
+  const barPadding = {
+    paddingBottom: insets.bottom + BAR_PAD_BOTTOM,
+    ...barSidePadding,
   }
 
   const row = (
@@ -683,14 +785,35 @@ export function Composer({
     </Animated.View>
   )
 
-  const barPadding = {
-    paddingBottom: insets.bottom + BAR_PAD_BOTTOM,
-    paddingLeft: Math.max(BAR_PAD_SIDE, insets.left + 4),
-    paddingRight: Math.max(BAR_PAD_SIDE, insets.right + 4),
-  }
-
   return (
     <KeyboardStickyView style={styles.dock} offset={{ closed: 0, opened: insets.bottom }} pointerEvents="box-none">
+      {quickVisible && quickPhotos.length > 0 ? (
+        <View style={[styles.quickBar, barSidePadding]} pointerEvents="box-none">
+          <Animated.View style={[styles.quickInner, narrowStyle]} pointerEvents="box-none">
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              style={styles.quickScroll}
+              contentContainerStyle={styles.quickContent}
+            >
+              {quickPhotos.map((photo, index) => (
+                <QuickPhotoCard
+                  key={photo.file}
+                  photo={photo}
+                  index={index}
+                  total={quickPhotos.length}
+                  open={quickOpen}
+                  selected={selectedFiles.has(photo.file)}
+                  accent={effectiveAccent}
+                  onPress={() => toggleQuickPhoto(photo)}
+                />
+              ))}
+            </ScrollView>
+          </Animated.View>
+        </View>
+      ) : null}
+
       {accessory ? (
         <View style={styles.accessory} pointerEvents="box-none" onLayout={onAccessoryLayout}>
           {accessory}
@@ -777,6 +900,18 @@ const FIELD_PAD = 7
 const SIDE_PAD = EDGE + SIDE + 8 - FIELD_PAD
 const NARROW_INSET = 16
 
+const QUICK_SIZE = 68
+const QUICK_GAP = 8
+const QUICK_RADIUS = 14
+const QUICK_BORDER = 3
+const QUICK_LIMIT = 12
+const QUICK_OPEN_STAGGER = 42
+const QUICK_CLOSE_STAGGER = 18
+const QUICK_CLOSE_DURATION = 160
+// Approximate center of the + button relative to the quick strip's left edge.
+const QUICK_ORIGIN_X = EDGE + SIDE / 2 - QUICK_SIZE / 2
+const QUICK_ORIGIN_Y = QUICK_SIZE + 26
+
 const ICONS = {
   idle: { sf: 'arrow.up', fallback: 'arrow-up' },
   send: { sf: 'arrow.up', fallback: 'arrow-up' },
@@ -786,6 +921,71 @@ const ICONS = {
 } as const
 
 const THUMB_RADIUS = 14
+
+type QuickPhotoCardProps = {
+  photo: MessageImage
+  index: number
+  total: number
+  open: boolean
+  selected: boolean
+  accent: string
+  onPress: () => void
+}
+
+function QuickPhotoCard({ photo, index, total, open, selected, accent, onPress }: QuickPhotoCardProps) {
+  const styles = useStyles(createStyles)
+  const uri = useMemo(() => pictureUri(photo), [photo])
+  const progress = useSharedValue(0)
+
+  useEffect(() => {
+    if (open) {
+      progress.value = withDelay(
+        index * QUICK_OPEN_STAGGER,
+        withSpring(1, { damping: 14, stiffness: 210, mass: 0.78 })
+      )
+    } else {
+      progress.value = withDelay(
+        Math.max(0, total - 1 - index) * QUICK_CLOSE_STAGGER,
+        withTiming(0, { duration: QUICK_CLOSE_DURATION, easing: Easing.in(Easing.cubic) })
+      )
+    }
+  }, [open, index, total, progress])
+
+  const startX = QUICK_ORIGIN_X - index * (QUICK_SIZE + QUICK_GAP)
+  const startRotate = Math.max(-26, Math.min(26, -14 + index * 7))
+
+  const cardStyle = useAnimatedStyle(() => {
+    const p = progress.value
+    return {
+      opacity: Math.min(1, Math.max(0, p * 2.2)),
+      transform: [
+        { translateX: interpolate(p, [0, 1], [startX, 0]) },
+        { translateY: interpolate(p, [0, 1], [QUICK_ORIGIN_Y, 0]) },
+        { scale: interpolate(p, [0, 1], [0.22, 1]) },
+        { rotate: `${interpolate(p, [0, 1], [startRotate, 0])}deg` },
+      ],
+    }
+  })
+
+  return (
+    <Animated.View style={[styles.quickCardWrap, cardStyle]}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
+        style={({ pressed }) => [
+          styles.quickCard,
+          selected && { backgroundColor: accent, padding: QUICK_BORDER },
+          pressed && styles.pressed,
+        ]}
+      >
+        <View style={[styles.quickImageWrap, selected && styles.quickImageWrapSelected]}>
+          <Image source={{ uri }} style={styles.quickImage} contentFit="cover" transition={120} />
+        </View>
+      </Pressable>
+    </Animated.View>
+  )
+}
 
 type AttachedThumbProps = { image: MessageImage; uri: string; index: number; group: ImageGroup; onRemove: () => void }
 
@@ -825,6 +1025,23 @@ const createStyles = (colors: Colors) =>
     plus: { width: SIDE, height: SIDE, alignItems: 'center', justifyContent: 'center' },
     accessory: { width: '100%', alignItems: 'center' },
     floatSlot: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+    quickBar: { width: '100%', zIndex: 2 },
+    quickInner: { width: '100%', maxWidth: CHAT_COLUMN, alignSelf: 'center' },
+    quickScroll: { overflow: 'visible' },
+    quickContent: { gap: QUICK_GAP, paddingTop: 10, paddingBottom: 4, paddingHorizontal: 2 },
+    quickCardWrap: {
+      width: QUICK_SIZE,
+      height: QUICK_SIZE,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.22,
+      shadowRadius: 6,
+      elevation: 4,
+    },
+    quickCard: { width: QUICK_SIZE, height: QUICK_SIZE, borderRadius: QUICK_RADIUS },
+    quickImageWrap: { flex: 1, borderRadius: QUICK_RADIUS, overflow: 'hidden' },
+    quickImageWrapSelected: { borderRadius: QUICK_RADIUS - QUICK_BORDER },
+    quickImage: { width: '100%', height: '100%' },
     bar: { paddingTop: BAR_PAD_TOP, paddingHorizontal: BAR_PAD_SIDE },
     floatingBar: { paddingTop: BAR_PAD_TOP, paddingHorizontal: BAR_PAD_SIDE },
     fade: { position: 'absolute', top: -28, left: 0, right: 0, bottom: 0 },
@@ -845,7 +1062,8 @@ const createStyles = (colors: Colors) =>
       borderRadius: 11,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: colors.accent,
+      backgroundColor: colors.surfaceRaised,
+      borderColor: colors.border,
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 1 },
       shadowOpacity: 0.2,
