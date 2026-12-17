@@ -27,7 +27,7 @@ import { isDesktop } from '@/lib/core/platform'
 import type { SettingsSection } from '@/lib/core/searchScope'
 import { APP_COPYRIGHT, APP_VERSION_BUILD, ISSUES_URL, REPO_URL } from '@/lib/core/version'
 import { alternateIconsAvailable } from '@/lib/settings/appIcons'
-import { exportBackup, loadBackupTree, wipeAllData } from '@/lib/transfer/backup'
+import { exportBackup, formatBytes, loadBackupTree, wipeAllData } from '@/lib/transfer/backup'
 import type { BackupTree, Selection } from '@/lib/transfer/backupSelection'
 import { reportError } from '@/lib/transfer/report'
 import { confirm } from '@/lib/ui/dialogs'
@@ -212,7 +212,7 @@ export default function SettingsScreen() {
       if (saved) {
         showInfoPanel({
           title: t('settings.exportDoneTitle'),
-          text: t('settings.exportDoneMessage', { name: saved.name, folder: saved.folder }),
+          text: t('settings.exportDoneMessage', { name: saved.name, folder: saved.folder, size: formatBytes(saved.bytes) }),
           buttons: [{ label: t('common.done'), onPress: () => {} }],
         })
       }

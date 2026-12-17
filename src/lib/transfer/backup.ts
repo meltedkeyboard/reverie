@@ -313,7 +313,9 @@ export async function exportBackup(db: SQLiteDatabase, selection?: Selection) {
           route: '/settings',
         })
       }
-      return saved
+      // The archive's own length is the size of what went out; where it was saved and under
+      // which name the user picked are theirs to say.
+      return saved ? { ...saved, bytes: zip.byteLength } : null
     } catch (err) {
       notifyTransferDone({
         tag: 'backup',
@@ -325,6 +327,13 @@ export async function exportBackup(db: SQLiteDatabase, selection?: Selection) {
       throw err
     }
   })
+}
+
+// A byte count as a person reads it: whole numbers up to a megabyte, one decimal past that.
+export function formatBytes(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  const mb = bytes / (1024 * 1024)
+  return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB`
 }
 
 // The local date and time down to the second, so backups made the same day do not take

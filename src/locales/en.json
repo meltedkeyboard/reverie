@@ -199,7 +199,7 @@
   "settings.dangerNote": "Deletes characters, chats, avatars and the server address. Can't be undone",
   "settings.wipeAll": "Erase all data",
   "settings.exportDoneTitle": "Backup saved",
-  "settings.exportDoneMessage": "{{name}}\nFolder: {{folder}}",
+  "settings.exportDoneMessage": "{{name}}\nFolder: {{folder}}\nSize: {{size}}",
   "settings.exportFailedTitle": "Couldn't export",
   "settings.importFailedTitle": "Couldn't import",
   "settings.importDoneTitle": "Done",
