@@ -32,8 +32,9 @@ import type { BackupTree, Selection } from '@/lib/transfer/backupSelection'
 import { reportError } from '@/lib/transfer/report'
 import { confirm } from '@/lib/ui/dialogs'
 import { NotificationFeedbackType, notificationAsync } from '@/lib/ui/haptics'
-import { showToast } from '@/lib/ui/toast'
+import { InfoPanel } from '@/components/common/InfoPanel'
 import { HEADER_ROW_HEIGHT, useStyles, useTheme, type Colors } from '@/theme'
+import { showInfoPanel } from '@/lib/ui/infoSheet'
 
 type SettingsRoute =
   | '/servers'
@@ -170,6 +171,8 @@ export default function SettingsScreen() {
   )
 
   const [exporting, setExporting] = useState(false)
+  // The done panel covers the screen until it is dismissed.
+  const [exportDone, setExportDone] = useState<{ title: string; text: string } | null>(null)
   const backupImport = useBackupImport()
   const importing = backupImport.importing
   const backingUp = exporting || importing
@@ -207,10 +210,10 @@ export default function SettingsScreen() {
     try {
       const saved = await exportBackup(db, selection)
       if (saved) {
-        showToast({
-          tone: 'success',
+        showInfoPanel({
           title: t('settings.exportDoneTitle'),
-          message: t('settings.exportDoneMessage', { name: saved.name, folder: saved.folder }),
+          text: t('settings.exportDoneMessage', { name: saved.name, folder: saved.folder }),
+          buttons: [{ label: t('common.done'), onPress: () => {} }],
         })
       }
     } catch (err) {
@@ -449,6 +452,17 @@ export default function SettingsScreen() {
           )}
         </ScrollView>
       ) : null}
+
+      {/* The done panel covers the screen until it is dismissed. */}
+      {exportDone && (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>
+          <InfoPanel
+            title={exportDone.title}
+            text={exportDone.text}
+            buttons={[{ label: t('common.done'), onPress: () => setExportDone(null) }]}
+          />
+        </View>
+      )}
 
       <GlassHeader floating centerTitle tabHeader>
         <TabTitle>{t('settings.title')}</TabTitle>

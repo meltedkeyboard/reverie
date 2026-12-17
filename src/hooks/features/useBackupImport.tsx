@@ -6,9 +6,9 @@ import { useTranslation } from '@/i18n'
 import { importBackup, markExistingPersonas, readBackup, type OpenedBackup } from '@/lib/transfer/backup'
 import type { Selection } from '@/lib/transfer/backupSelection'
 import { reportError } from '@/lib/transfer/report'
-import { showToast } from '@/lib/ui/toast'
+import { showInfoPanel } from '@/lib/ui/infoSheet'
 
-// Bringing backups in: the opened files, the sheet with what to take from each, and the toast.
+// Bringing backups in: the opened files, the sheet with what to take from each, and the done panel.
 // `pick` asks for a file; `open` takes ones that came by themselves (several characters
 // dropped at once, a file opened from Files), whose sheets then come one after another.
 export function useBackupImport(onImported?: () => void) {
@@ -40,10 +40,10 @@ export function useBackupImport(onImported?: () => void) {
     setImporting(true)
     try {
       const res = await importBackup(db, backup, selection)
-      showToast({
-        tone: 'success',
+      showInfoPanel({
         title: t('settings.importDoneTitle'),
-        message: t('settings.importDoneMessage', { characters: res.characters, rooms: res.rooms, chats: res.chats, personas: res.personas }),
+        text: t('settings.importDoneMessage', { characters: res.characters, rooms: res.rooms, chats: res.chats, personas: res.personas }),
+        buttons: [{ label: t('common.done'), onPress: () => {} }],
       })
       onImported?.()
     } catch (err) {
